@@ -108,51 +108,105 @@
     .btn-success:hover { background: var(--primary-container); }
     .btn-success:active { transform: scale(0.98); }
 
-    /* Aba: Criar / Editar */
-    #creator-view { display: flex; width: 100%; padding: 16px 20px; flex-direction: column; }
-    .creator-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--outline-variant); padding-bottom: 20px; margin-bottom: 24px; }
-    .creator-columns { display: flex; gap: 20px; flex: 1; overflow: hidden; }
-    .col-left { width: 280px; flex-shrink: 0; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; padding-right: 12px; }
-    .col-right { flex: 1; display: flex; flex-direction: column; background: var(--surface-bright); border: 1px solid var(--outline-variant); border-radius: var(--radius-xl); overflow: hidden; }
+    /* Aba: Criar / Editar — Layout 3 colunas */
+    #creator-view { display: grid; width: 100%; padding: 0; grid-template-columns: 260px 1fr 340px; grid-template-rows: auto 1fr; height: 100%; overflow: hidden; }
+    .creator-toolbar { grid-column: 1 / -1; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--outline-variant); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .creator-toolbar-left { display: flex; align-items: center; gap: 10px; }
+    .creator-toolbar-center { display: flex; align-items: center; gap: 0; margin-left: auto; margin-right: auto; }
+    .creator-toolbar-right { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+    .view-tab { padding: 6px 16px; font-size: 13px; font-weight: 600; border: 1px solid var(--outline-variant); background: var(--surface); color: var(--on-surface-variant); cursor: pointer; transition: all 0.15s; }
+    .view-tab:first-child { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
+    .view-tab:last-child { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; border-left: none; }
+    .view-tab.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+    .view-tab:hover:not(.active) { background: var(--surface-low); }
 
-    .var-card { background: var(--surface); border: 1px solid var(--outline-variant); padding: 16px; border-radius: var(--radius-lg); margin-bottom: 16px; position: relative; box-shadow: var(--shadow-sm); }
-    .var-card input.var-name { border: none; border-bottom: 1px solid var(--outline-variant); border-radius: 0; padding: 4px 0; margin-bottom: 12px; font-weight: 600; font-size: 15px; }
-    .var-card input.var-name:focus { box-shadow: none; border-bottom-color: var(--primary-container); }
-    .var-card-footer { display: flex; justify-content: space-between; align-items: center; }
-    .var-card-footer select { width: auto; padding: 6px; font-size: 13px; }
-    .code-tag { background: var(--surface-low); color: var(--on-surface-variant); padding: 4px 8px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 12px; border: 1px solid var(--outline-variant); }
-    .btn-remove-var { position: absolute; top: -10px; right: -10px; color: white; background: var(--error); border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 12px; opacity: 0; transition: opacity 0.2s; box-shadow: var(--shadow-sm); }
-    .var-card:hover .btn-remove-var { opacity: 1; }
+    .creator-col-props { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid var(--outline-variant); background: var(--surface-bright); }
+    .creator-col-center { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; background: var(--background); position: relative; }
+    .creator-col-inspector { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--outline-variant); background: var(--surface); }
 
-    .steps-header { padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--outline-variant); display: flex; flex-direction: column; gap: 6px; }
-    .steps-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-    .steps-actions button { background: var(--surface-low); border: 1px solid var(--outline-variant); padding: 5px 10px; border-radius: var(--radius-lg); font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
+    .inspector-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; color: var(--outline); gap: 12px; padding: 32px; }
+    .inspector-empty .material-symbols-outlined { font-size: 48px; opacity: 0.3; }
+    .inspector-header { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--outline-variant); margin-bottom: 4px; }
+    .inspector-header .step-badge-lg { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+    .inspector-section { display: flex; flex-direction: column; gap: 8px; }
+    .inspector-section label { font-size: 12px; font-weight: 600; color: var(--on-surface-variant); text-transform: uppercase; letter-spacing: 0.03em; }
+    .inspector-actions { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--outline-variant); margin-top: auto; }
+    .inspector-actions button { flex: 1; padding: 8px; border-radius: var(--radius-lg); font-size: 13px; font-weight: 600; border: 1px solid var(--outline-variant); background: var(--surface-low); color: var(--on-surface-variant); display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .inspector-actions button:hover { border-color: var(--outline); }
+    .inspector-actions .btn-danger:hover { color: var(--error); background: var(--error-container); border-color: var(--error); }
+
+    /* Steps toolbar (add step buttons) */
+    .steps-toolbar-wrap { background: var(--surface-bright); border: 1px solid var(--outline-variant); border-radius: var(--radius-xl); margin-bottom: 12px; overflow: hidden; }
+    .steps-toolbar-toggle { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; cursor: pointer; }
+    .steps-toolbar-toggle:hover { background: var(--surface-low); }
+    .steps-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; }
+    .steps-actions button { background: var(--surface); border: 1px solid var(--outline-variant); padding: 5px 10px; border-radius: var(--radius-lg); font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
     .steps-actions button:hover { background: #e7f5ee; border-color: #a7e3c9; color: var(--primary); }
-    .steps-list { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; }
 
-    /* Ponto de inserção: escolher onde o novo passo entra */
-    .insert-point { display: flex; align-items: center; justify-content: center; min-height: 16px; cursor: pointer; opacity: 0.3; transition: opacity 0.15s; }
+    /* Timeline view */
+    .timeline-spine { position: relative; padding-left: 36px; display: flex; flex-direction: column; gap: 0; }
+    .timeline-spine::before { content: ''; position: absolute; left: 17px; top: 20px; bottom: 20px; width: 2px; background: var(--outline-variant); z-index: 0; }
+    .tl-node { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--radius-lg); cursor: pointer; transition: all 0.15s; border: 1px solid transparent; z-index: 1; }
+    .tl-node:hover { background: var(--surface); border-color: var(--outline-variant); box-shadow: var(--shadow-sm); }
+    .tl-node.selected { background: var(--surface); border-color: var(--primary-container); box-shadow: 0 0 0 2px rgba(0,90,64,0.15); }
+    .tl-node .tl-dot { position: absolute; left: -27px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--outline-variant); background: var(--surface); flex-shrink: 0; z-index: 2; }
+    .tl-node.selected .tl-dot { border-color: var(--primary); background: var(--primary); }
+    .tl-node .tl-num { font-size: 10px; font-weight: 700; color: var(--outline); min-width: 18px; text-align: center; }
+    .tl-node .tl-icon { font-size: 16px; flex-shrink: 0; }
+    .tl-node .tl-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--on-surface-variant); white-space: nowrap; }
+    .tl-node .tl-summary { font-size: 13px; color: var(--on-surface); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-node .tl-drag { cursor: grab; color: var(--outline-variant); font-size: 14px; padding: 2px; opacity: 0; transition: opacity 0.15s; }
+    .tl-node:hover .tl-drag { opacity: 1; }
+
+    .insert-point { display: flex; align-items: center; justify-content: center; min-height: 12px; cursor: pointer; opacity: 0.2; transition: opacity 0.15s; padding-left: 36px; z-index: 1; position: relative; }
     .insert-point:hover { opacity: 1; }
     .insert-point.active { opacity: 1; }
-    .insert-point span { font-size: 11px; font-weight: 600; color: var(--primary); background: #e7f5ee; border: 1px dashed #a7e3c9; border-radius: 999px; padding: 1px 12px; line-height: 18px; }
+    .insert-point span { font-size: 10px; font-weight: 600; color: var(--primary); background: #e7f5ee; border: 1px dashed #a7e3c9; border-radius: 999px; padding: 1px 10px; line-height: 16px; }
     .insert-point.active span { background: var(--primary); color: #fff; border-style: solid; border-color: var(--primary); }
     .insert-point .line { flex: 1; height: 1px; background: transparent; }
     .insert-point:hover .line, .insert-point.active .line { background: #a7e3c9; }
+
+    /* Graph (node flowchart) view */
+    .graph-canvas { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 20px 0; min-height: 100%; }
+    .graph-terminal { padding: 8px 24px; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--on-primary); }
+    .graph-terminal.start { background: var(--primary); }
+    .graph-terminal.end { background: var(--outline); }
+    .graph-connector { width: 2px; height: 20px; background: var(--outline-variant); }
+    .graph-node { background: var(--surface); border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); padding: 8px 14px; min-width: 180px; max-width: 280px; display: flex; align-items: center; gap: 8px; cursor: pointer; transition: all 0.15s; box-shadow: var(--shadow-sm); }
+    .graph-node:hover { border-color: var(--outline); box-shadow: var(--shadow-md); }
+    .graph-node.selected { border-color: var(--primary-container); box-shadow: 0 0 0 2px rgba(0,90,64,0.18); }
+    .graph-node .gn-icon { font-size: 16px; flex-shrink: 0; }
+    .graph-node .gn-body { flex: 1; overflow: hidden; }
+    .graph-node .gn-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--on-surface-variant); }
+    .graph-node .gn-text { font-size: 13px; color: var(--on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .graph-decision { background: #eff6ff; border: 2px solid #93c5fd; border-radius: var(--radius-lg); padding: 8px 14px; min-width: 160px; text-align: center; cursor: pointer; transition: all 0.15s; box-shadow: var(--shadow-sm); transform: rotate(0deg); }
+    .graph-decision:hover { box-shadow: var(--shadow-md); }
+    .graph-decision.selected { border-color: var(--primary-container); box-shadow: 0 0 0 2px rgba(0,90,64,0.18); }
+    .graph-branch { display: flex; gap: 24px; align-items: flex-start; }
+    .graph-branch-col { display: flex; flex-direction: column; align-items: center; gap: 0; min-width: 160px; }
+    .graph-branch-label { font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 999px; margin-bottom: 4px; }
+    .graph-branch-label.yes { background: #dcfce7; color: #166534; }
+    .graph-branch-label.no { background: #fee2e2; color: #991b1b; }
+    .graph-merge-line { display: flex; align-items: center; gap: 0; }
+    .graph-merge-line .ml { flex: 1; height: 2px; background: var(--outline-variant); }
+    .graph-merge-line .md { width: 8px; height: 8px; border-radius: 50%; background: var(--outline-variant); }
+
+    /* Var cards */
+    .var-card { background: var(--surface); border: 1px solid var(--outline-variant); padding: 12px; border-radius: var(--radius-lg); margin-bottom: 12px; position: relative; box-shadow: var(--shadow-sm); }
+    .var-card input.var-name { border: none; border-bottom: 1px solid var(--outline-variant); border-radius: 0; padding: 4px 0; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
+    .var-card input.var-name:focus { box-shadow: none; border-bottom-color: var(--primary-container); }
+    .var-card-footer { display: flex; justify-content: space-between; align-items: center; }
+    .var-card-footer select { width: auto; padding: 6px; font-size: 13px; }
+    .code-tag { background: var(--surface-low); color: var(--on-surface-variant); padding: 3px 6px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 11px; border: 1px solid var(--outline-variant); }
+    .btn-remove-var { position: absolute; top: -8px; right: -8px; color: white; background: var(--error); border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 11px; opacity: 0; transition: opacity 0.2s; box-shadow: var(--shadow-sm); }
+    .var-card:hover .btn-remove-var { opacity: 1; }
 
     .step-card { background: var(--surface); border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); padding: 8px 12px; display: flex; gap: 10px; align-items: center; box-shadow: var(--shadow-sm); transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s; }
     .step-card:hover { border-color: var(--outline); box-shadow: var(--shadow-md); }
     .step-card.dragging { opacity: 0.4; border-style: dashed; border-color: var(--primary-container); }
     .step-card.drag-over { border-color: var(--primary-container); box-shadow: 0 0 0 2px rgba(0,90,64,0.25); }
-    .step-drag-handle { cursor: grab; color: var(--outline-variant); font-size: 16px; line-height: 1; padding: 2px 4px; user-select: none; text-align: center; }
-    .step-drag-handle:hover { color: var(--outline); }
-    .step-drag-handle:active { cursor: grabbing; }
-    .step-controls { display: flex; flex-direction: column; gap: 4px; }
-    .step-controls button { color: var(--outline); padding: 4px; font-size: 12px; background: var(--surface-low); border-radius: 4px; border: 1px solid transparent; }
-    .step-controls button:hover:not(:disabled) { color: var(--on-surface); border-color: var(--outline-variant); }
-    .step-icon { width: 36px; height: 36px; border-radius: 50%; background: #e7f5ee; border: 1px solid #cdeadd; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; position: relative; }
-    .step-content { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .step-remove { color: var(--outline); padding: 10px; border-radius: var(--radius-lg); background: var(--surface-low); }
-    .step-remove:hover { color: var(--error); background: var(--error-container); }
+
+    .steps-list { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; }
 
     .empty-state { text-align: center; padding: 60px 20px; color: var(--outline); }
 
@@ -246,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.6.1',
+      VERSION: '2.7.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -258,6 +312,8 @@
       debugMode: false,
       unattendedMode: false,
       antiIdle: true,
+      editorView: 'timeline',
+      selectedStepIndex: -1,
       storageEnabled: true,
       commonKeys: ['Tab', 'Enter', 'Escape', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', 'Delete', 'F12'],
 
@@ -611,6 +667,183 @@
       dragEnd(event) {
         this.draggedStepIndex = null;
         document.querySelectorAll('.step-card').forEach(c => c.classList.remove('dragging', 'drag-over'));
+      },
+
+      selectStep(index) {
+        this.selectedStepIndex = (this.selectedStepIndex === index) ? -1 : index;
+        this.renderCreator();
+      },
+      switchEditorView(view) {
+        this.editorView = view;
+        this.renderCreator();
+      },
+      stepTypeBadge(type) {
+        const map = {
+          key: { icon: '⌨️', label: 'Tecla', color: '#e7f5ee', border: '#a7e3c9' },
+          combo: { icon: '🎹', label: 'Combo', color: '#e7f5ee', border: '#a7e3c9' },
+          type: { icon: '🔤', label: 'Texto', color: '#eff6ff', border: '#93c5fd' },
+          wait: { icon: '⏱️', label: 'Espera', color: '#fefce8', border: '#fde68a' },
+          run: { icon: '🚀', label: 'Programa', color: '#faf5ff', border: '#d8b4fe' },
+          site: { icon: '🌐', label: 'Site', color: '#eff6ff', border: '#93c5fd' },
+          focus: { icon: '🎯', label: 'Focar', color: '#fff7ed', border: '#fed7aa' },
+          anchor: { icon: '📍', label: 'Âncora', color: '#fff7ed', border: '#fed7aa' },
+          totp: { icon: '🔐', label: 'TOTP', color: '#fdf2f8', border: '#f9a8d4' },
+          if_text: { icon: '🔍', label: 'Se texto', color: '#eff6ff', border: '#93c5fd' },
+          else_block: { icon: '↪️', label: 'Senão', color: '#eff6ff', border: '#93c5fd' },
+          endif: { icon: '🏁', label: 'Fim Se', color: '#eff6ff', border: '#93c5fd' }
+        };
+        return map[type] || { icon: '❓', label: type, color: '#f3f4f6', border: '#d1d5db' };
+      },
+      stepSummary(step) {
+        if (step.description) return step.description;
+        switch (step.type) {
+          case 'key': return 'Tecla: ' + step.value;
+          case 'combo': return this.comboPreview(step);
+          case 'type': return step.value ? '"' + step.value.substring(0, 30) + (step.value.length > 30 ? '…' : '') + '"' : 'Texto vazio';
+          case 'wait': return 'Esperar ' + this.msToSec(step.value) + 's';
+          case 'run': return step.value || 'Programa';
+          case 'site': return step.value ? step.value.replace(/^https?:\/\//, '').substring(0, 30) : 'URL';
+          case 'focus': return step.value || 'Janela';
+          case 'anchor': return 'Ctrl+L → ' + (step.value || 0) + ' Tab(s)';
+          case 'totp': return 'Código TOTP';
+          case 'if_text': return 'Se: "' + (step.value || '...') + '"';
+          case 'else_block': return 'Senão';
+          case 'endif': return 'Fim Se';
+          default: return step.type;
+        }
+      },
+      renderStepInspector() {
+        const idx = this.selectedStepIndex;
+        if (idx < 0 || !this.editingScript || idx >= this.editingScript.steps.length) {
+          return '<div class="inspector-empty"><span class="material-symbols-outlined">touch_app</span><p style="font-size:14px;">Clique em um passo<br>para editar aqui</p></div>';
+        }
+        const s = this.editingScript.steps[idx];
+        const badge = this.stepTypeBadge(s.type);
+        let inputHtml = '';
+        if (s.type === 'key') {
+          inputHtml = '<div class="inspector-section"><label>Tecla</label><select onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)">' +
+            this.commonKeys.map(k => '<option value="' + k + '"' + (s.value === k ? ' selected' : '') + '>' + k + '</option>').join('') +
+            '<option disabled>---</option><option value="A"' + (s.value === 'A' ? ' selected' : '') + '>Letra A</option><option value="B"' + (s.value === 'B' ? ' selected' : '') + '>Letra B</option></select></div>';
+        } else if (s.type === 'combo') {
+          const comboKeys = ['Tab','Enter','Escape','Space','Delete','Home','End','A','C','V','X','Z','S','L','F4'];
+          inputHtml = '<div class="inspector-section"><label>Modificadores</label>' +
+            '<div style="display:flex; gap:12px; flex-wrap:wrap;">' +
+            '<label style="display:flex; align-items:center; gap:4px; font-size:13px; cursor:pointer; width:auto;"><input type="checkbox" style="width:auto;" ' + (s.ctrl ? 'checked' : '') + ' onchange="app.updateStep(\'' + s.id + '\',\'ctrl\',this.checked)"> Ctrl</label>' +
+            '<label style="display:flex; align-items:center; gap:4px; font-size:13px; cursor:pointer; width:auto;"><input type="checkbox" style="width:auto;" ' + (s.alt ? 'checked' : '') + ' onchange="app.updateStep(\'' + s.id + '\',\'alt\',this.checked)"> Alt</label>' +
+            '<label style="display:flex; align-items:center; gap:4px; font-size:13px; cursor:pointer; width:auto;"><input type="checkbox" style="width:auto;" ' + (s.shift ? 'checked' : '') + ' onchange="app.updateStep(\'' + s.id + '\',\'shift\',this.checked)"> Shift</label>' +
+            '</div></div>' +
+            '<div class="inspector-section"><label>Tecla</label><select onchange="app.updateStep(\'' + s.id + '\',\'value\',this.value)">' +
+            comboKeys.map(k => '<option value="' + k + '"' + (s.value === k ? ' selected' : '') + '>' + k + '</option>').join('') +
+            '</select></div>' +
+            '<div style="font-size:13px; font-weight:bold; color:#005A40; background:#f0fdf4; border:1px solid #bbf7d0; padding:6px 12px; border-radius:6px; text-align:center;">= ' + this.comboPreview(s) + '</div>';
+        } else if (s.type === 'type') {
+          inputHtml = '<div class="inspector-section"><label>Texto para digitar</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Texto para digitar..."></div>';
+        } else if (s.type === 'wait') {
+          inputHtml = '<div class="inspector-section"><label>Tempo de espera</label><div style="display:flex; align-items:center; gap:8px;"><input type="number" min="0" step="0.1" value="' + this.msToSec(s.value) + '" onchange="app.updateStepSeconds(\'' + s.id + '\', \'value\', this.value)" style="width:100px;"><span style="font-size:12px; color:#6b7280;">segundos' + this.secHint(s.value) + '</span></div></div>';
+        } else if (s.type === 'run') {
+          inputHtml = '<div class="inspector-section"><label>Caminho / Comando</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="calc.exe"></div>';
+        } else if (s.type === 'site') {
+          inputHtml = '<div class="inspector-section"><label>Endereço do site</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="https://www.cresol.com.br"></div>';
+        } else if (s.type === 'focus') {
+          inputHtml = '<div class="inspector-section"><label>Título da janela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Mozilla Firefox"></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Traz a janela para a frente sem abrir nova aba. Basta parte do título.</div>';
+        } else if (s.type === 'anchor') {
+          inputHtml = '<div class="inspector-section"><label>Tabs após Ctrl+L</label><div style="display:flex; align-items:center; gap:8px;"><input type="number" min="0" step="1" value="' + (parseInt(s.value) || 0) + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" style="width:80px;"><span style="font-size:12px; color:#6b7280;">Tab(s)</span></div></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Foca a barra de endereço e navega com Tabs. Coloque logo após Abrir Site.</div>';
+        } else if (s.type === 'totp') {
+          inputHtml = '<div class="inspector-section"><label>Chave secreta (Base32)</label><input type="password" value="' + (s.value || '') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="JBSWY3DPEHPK3PXP" style="font-family:monospace; letter-spacing:2px;"></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Gera o código de 6 dígitos do Google Authenticator automaticamente.</div>';
+        } else if (s.type === 'if_text') {
+          inputHtml = '<div class="inspector-section"><label>Texto a procurar na tela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: código de verificação"></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">O robô captura a tela, lê via OCR do Windows e verifica se contém o texto (ignora maiúsculas).</div>';
+        } else if (s.type === 'else_block') {
+          inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Os passos abaixo até "Fim Se" executam quando o texto do "Se" NÃO for encontrado.</div>';
+        } else if (s.type === 'endif') {
+          inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Encerra o bloco condicional. Todo "Se texto na tela" precisa de um "Fim Se".</div>';
+        }
+        const pauseHtml = !['wait','if_text','else_block','endif'].includes(s.type) ?
+          '<div class="inspector-section"><label>Pausa após ação</label><div style="display:flex; align-items:center; gap:8px;"><input type="number" min="0" step="0.1" value="' + this.msToSec(this.stepPause(s)) + '" onchange="app.updateStepSeconds(\'' + s.id + '\', \'pause\', this.value)" style="width:90px;"><span style="font-size:12px; color:#6b7280;">segundos</span></div></div>' : '';
+        return '<div class="inspector-header"><div class="step-badge-lg" style="background:' + badge.color + '; border:1px solid ' + badge.border + ';">' + badge.icon + '</div><div><div style="font-size:16px; font-weight:700; color:var(--on-surface);">Passo #' + (idx + 1) + '</div><div style="font-size:12px; color:var(--on-surface-variant);">' + badge.label + '</div></div></div>' +
+          '<div class="inspector-section"><label>Descrição</label><input type="text" value="' + (s.description || '').replace(/"/g, '&quot;') + '" oninput="app.updateStep(\'' + s.id + '\', \'description\', this.value)" placeholder="Ex: Clica no botão"></div>' +
+          inputHtml + pauseHtml +
+          '<div class="inspector-actions"><button onclick="app.duplicateStep(\'' + s.id + '\')" title="Duplicar"><span style="font-size:14px;">⧉</span> Duplicar</button><button class="btn-danger" onclick="app.removeStep(\'' + s.id + '\');app.selectedStepIndex=-1;" title="Excluir"><span style="font-size:14px;">🗑️</span> Excluir</button></div>';
+      },
+      renderTimelineView(stepNestLevel) {
+        const steps = this.editingScript.steps;
+        const insertAt = this.insertAt;
+        if (steps.length === 0) return '<div class="empty-state" style="padding:40px;">Nenhum passo adicionado. Use os botões acima para começar.</div>';
+        const divider = (pos) => '<div class="insert-point ' + (insertAt === pos ? 'active' : '') + '" onclick="app.setInsertAt(' + pos + ')" title="Inserir aqui"><span class="line"></span><span>' + (insertAt === pos ? '▼ aqui' : '+ inserir') + '</span><span class="line"></span></div>';
+        let html = '<div class="timeline-spine">' + divider(0);
+        steps.forEach((s, i) => {
+          const badge = this.stepTypeBadge(s.type);
+          const sel = i === this.selectedStepIndex ? ' selected' : '';
+          const nestLvl = stepNestLevel[i];
+          const nestPad = nestLvl > 0 ? 'padding-left:' + (nestLvl * 24) + 'px;' : '';
+          html += '<div class="tl-node' + sel + '" style="' + nestPad + '" onclick="app.selectStep(' + i + ')" draggable="true" ondragstart="app.dragStart(event,' + i + ')" ondragover="app.dragOver(event,' + i + ')" ondragleave="app.dragLeave(event)" ondrop="app.dropStep(event,' + i + ')" ondragend="app.dragEnd(event)">' +
+            '<div class="tl-dot"></div>' +
+            '<span class="tl-num">#' + (i + 1) + '</span>' +
+            '<span class="tl-icon">' + badge.icon + '</span>' +
+            '<span class="tl-label" style="color:' + badge.border + ';">' + badge.label + '</span>' +
+            '<span class="tl-summary">' + this.stepSummary(s) + '</span>' +
+            '<span class="tl-drag" title="Arraste">⠿</span>' +
+            '</div>' + divider(i + 1);
+        });
+        html += '</div>';
+        return html;
+      },
+      renderGraphView(stepNestLevel) {
+        const steps = this.editingScript.steps;
+        if (steps.length === 0) return '<div class="empty-state" style="padding:40px;">Nenhum passo adicionado.</div>';
+        let html = '<div class="graph-canvas">';
+        html += '<div class="graph-terminal start">INÍCIO</div>';
+        let i = 0;
+        const renderNode = (s, idx) => {
+          const badge = this.stepTypeBadge(s.type);
+          const sel = idx === this.selectedStepIndex ? ' selected' : '';
+          return '<div class="graph-connector"></div>' +
+            '<div class="graph-node' + sel + '" onclick="app.selectStep(' + idx + ')" style="border-left: 3px solid ' + badge.border + ';">' +
+            '<span class="gn-icon">' + badge.icon + '</span>' +
+            '<div class="gn-body"><div class="gn-label">#' + (idx + 1) + ' ' + badge.label + '</div><div class="gn-text">' + this.stepSummary(s) + '</div></div></div>';
+        };
+        while (i < steps.length) {
+          const s = steps[i];
+          if (s.type === 'if_text') {
+            const sel = i === this.selectedStepIndex ? ' selected' : '';
+            html += '<div class="graph-connector"></div>';
+            html += '<div class="graph-decision' + sel + '" onclick="app.selectStep(' + i + ')"><div style="font-size:11px; font-weight:700; color:#1e40af;">SE</div><div style="font-size:12px; color:#374151;">"' + (s.value || '...') + '"</div></div>';
+            let yesBranch = [], noBranch = [];
+            let depth = 1, j = i + 1, inElse = false;
+            while (j < steps.length && depth > 0) {
+              if (steps[j].type === 'if_text') depth++;
+              if (steps[j].type === 'endif') { depth--; if (depth === 0) break; }
+              if (steps[j].type === 'else_block' && depth === 1) { inElse = true; j++; continue; }
+              if (!inElse) yesBranch.push({ step: steps[j], idx: j });
+              else noBranch.push({ step: steps[j], idx: j });
+              j++;
+            }
+            html += '<div class="graph-branch">';
+            html += '<div class="graph-branch-col"><div class="graph-branch-label yes">SIM</div>';
+            if (yesBranch.length === 0) html += '<div class="graph-connector"></div><div style="font-size:11px; color:var(--outline); padding:8px;">(vazio)</div>';
+            else yesBranch.forEach(b => { html += renderNode(b.step, b.idx); });
+            html += '</div>';
+            html += '<div class="graph-branch-col"><div class="graph-branch-label no">NÃO</div>';
+            if (noBranch.length === 0) html += '<div class="graph-connector"></div><div style="font-size:11px; color:var(--outline); padding:8px;">(vazio)</div>';
+            else noBranch.forEach(b => { html += renderNode(b.step, b.idx); });
+            html += '</div></div>';
+            if (j < steps.length && steps[j].type === 'endif') {
+              html += '<div class="graph-connector"></div>';
+              html += '<div style="width:60%; display:flex; align-items:center;"><div style="flex:1; height:2px; background:var(--outline-variant);"></div><div style="padding:2px 10px; font-size:10px; font-weight:700; color:var(--outline); background:var(--surface-low); border:1px solid var(--outline-variant); border-radius:999px;">FIM SE</div><div style="flex:1; height:2px; background:var(--outline-variant);"></div></div>';
+              i = j + 1;
+            } else { i = j; }
+          } else {
+            html += renderNode(s, i);
+            i++;
+          }
+        }
+        html += '<div class="graph-connector"></div>';
+        html += '<div class="graph-terminal end">FIM</div>';
+        html += '</div>';
+        return html;
       },
 
       // Escapar caracteres para VBScript
@@ -2372,6 +2605,8 @@
 
         if (!this.editingScript.variables) this.editingScript.variables = [];
         if (!this.editingScript.steps) this.editingScript.steps = [];
+        if (this.selectedStepIndex >= this.editingScript.steps.length) this.selectedStepIndex = -1;
+
         let varsHtml = this.editingScript.variables.map(v => `
           <div class="var-card">
             <button class="btn-remove-var" onclick="app.removeVariable('${v.id}')">✖</button>
@@ -2385,19 +2620,18 @@
               <span class="code-tag">{{${v.id}}}</span>
             </div>
             ${v.type === 'date_calc' ? `
-              <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px; background: #f9fafb; padding: 8px; border-radius: 6px; border: 1px solid #e5e7eb;">
-                <span style="font-size: 12px; color: #4b5563; flex: 1;">Dias em relação a hoje:</span>
-                <input type="number" value="${v.defaultValue || '0'}" oninput="app.updateVariable('${v.id}', 'defaultValue', this.value)" style="width: 80px; padding: 4px 8px; margin: 0;" placeholder="ex: -15">
+              <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; background: #f9fafb; padding: 6px; border-radius: 6px; border: 1px solid #e5e7eb;">
+                <span style="font-size: 11px; color: #4b5563; flex: 1;">Dias em relação a hoje:</span>
+                <input type="number" value="${v.defaultValue || '0'}" oninput="app.updateVariable('${v.id}', 'defaultValue', this.value)" style="width: 70px; padding: 4px 6px; margin: 0;" placeholder="-15">
               </div>
             ` : ''}
           </div>
         `).join('');
 
         if (this.editingScript.variables.length === 0) {
-          varsHtml = `<div class="empty-state" style="padding:20px;">Nenhuma variável criada.</div>`;
+          varsHtml = `<div class="empty-state" style="padding:16px; font-size:12px;">Nenhuma variável criada.</div>`;
         }
 
-        // Compute visual nesting depth for conditional blocks
         let uiCondDepth = 0;
         const stepNestLevel = this.editingScript.steps.map(s => {
           if (s.type === 'else_block' || s.type === 'endif') uiCondDepth = Math.max(0, uiCondDepth - 1);
@@ -2405,234 +2639,110 @@
           if (s.type === 'if_text' || s.type === 'else_block') uiCondDepth++;
           return level;
         });
-        const stepCards = this.editingScript.steps.map((s, index) => {
-          let inputHtml = '';
-          if (s.type === 'key') {
-            inputHtml = `<select onchange="app.updateStep('${s.id}', 'value', this.value)">
-              ${this.commonKeys.map(k => `<option value="${k}" ${s.value === k ? 'selected' : ''}>${k}</option>`).join('')}
-              <option disabled>---</option>
-              <option value="A" ${s.value === 'A' ? 'selected' : ''}>Letra A</option>
-              <option value="B" ${s.value === 'B' ? 'selected' : ''}>Letra B</option>
-            </select>`;
-          } else if (s.type === 'combo') {
-            const comboKeys = ['Tab','Enter','Escape','Space','Delete','Home','End','A','C','V','X','Z','S','L','F4'];
-            inputHtml = `<div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-              <label style="display:flex; align-items:center; gap:4px; font-size:13px; cursor:pointer; width:auto;"><input type="checkbox" style="width:auto;" ${s.ctrl?'checked':''} onchange="app.updateStep('${s.id}','ctrl',this.checked)"> Ctrl</label>
-              <label style="display:flex; align-items:center; gap:4px; font-size:13px; cursor:pointer; width:auto;"><input type="checkbox" style="width:auto;" ${s.alt?'checked':''} onchange="app.updateStep('${s.id}','alt',this.checked)"> Alt</label>
-              <label style="display:flex; align-items:center; gap:4px; font-size:13px; cursor:pointer; width:auto;"><input type="checkbox" style="width:auto;" ${s.shift?'checked':''} onchange="app.updateStep('${s.id}','shift',this.checked)"> Shift</label>
-              <span style="color:#9ca3af;">+</span>
-              <select style="width:auto;" onchange="app.updateStep('${s.id}','value',this.value)">
-                ${comboKeys.map(k => `<option value="${k}" ${s.value === k ? 'selected' : ''}>${k}</option>`).join('')}
-              </select>
-              <span style="font-size:13px; font-weight:bold; color:#005A40; background:#f0fdf4; border:1px solid #bbf7d0; padding:3px 10px; border-radius:6px;">= ${this.comboPreview(s)}</span>
-            </div>`;
-          } else if (s.type === 'type') {
-            inputHtml = `<input type="text" value="${s.value}" onchange="app.updateStep('${s.id}', 'value', this.value)" placeholder="Texto para digitar...">`;
-          } else if (s.type === 'wait') {
-            inputHtml = `<div style="display:flex; align-items:center; gap:8px;">
-              <input type="number" min="0" step="0.1" value="${this.msToSec(s.value)}" onchange="app.updateStepSeconds('${s.id}', 'value', this.value)" style="width:100px;">
-              <span style="font-size:12px; color:#6b7280;">segundos${this.secHint(s.value)}</span>
-            </div>`;
-          } else if (s.type === 'run') {
-            inputHtml = `<input type="text" value="${s.value}" onchange="app.updateStep('${s.id}', 'value', this.value)" placeholder="Caminho ou comando (ex: calc.exe)">`;
-          } else if (s.type === 'site') {
-            inputHtml = `<input type="text" value="${s.value}" onchange="app.updateStep('${s.id}', 'value', this.value)" placeholder="Endereço do site (ex: https://www.cresol.com.br)">`;
-          } else if (s.type === 'focus') {
-            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
-              <input type="text" value="${s.value}" onchange="app.updateStep('${s.id}', 'value', this.value)" placeholder="Título da janela (ex: Mozilla Firefox)">
-              <span style="font-size:12px; color:#6b7280;">🎯 Traz a janela do Firefox (já aberta) para a frente, sem abrir nova aba. Basta parte do título.</span>
-            </div>`;
-          } else if (s.type === 'anchor') {
-            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:13px; color:#374151;">Ctrl+L e depois</span>
-                <input type="number" min="0" step="1" value="${parseInt(s.value) || 0}" onchange="app.updateStep('${s.id}', 'value', this.value)" style="width:70px;">
-                <span style="font-size:13px; color:#374151;">Tab(s)</span>
-              </div>
-              <span style="font-size:12px; color:#6b7280;">📍 <strong>Início padrão:</strong> foca a barra de endereço (sempre o mesmo ponto) e entra na página com um nº fixo de Tabs. Coloque este passo <strong>logo após Abrir Site</strong>, assim toda execução começa do mesmo lugar.</span>
-            </div>`;
-          } else if (s.type === 'totp') {
-            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:13px; color:#374151;">Chave secreta:</span>
-                <input type="password" value="${s.value || ''}" onchange="app.updateStep('${s.id}', 'value', this.value)" placeholder="JBSWY3DPEHPK3PXP" style="flex:1; font-family:monospace; letter-spacing:2px;">
-              </div>
-              <span style="font-size:12px; color:#6b7280;">🔐 <strong>Código TOTP:</strong> gera automaticamente o código de 6 dígitos do Google Authenticator e digita no campo em foco. Para obter a chave secreta, ao cadastrar o MFA no sistema, copie a <strong>chave manual</strong> (texto em Base32, geralmente ao lado do QR Code). A chave fica salva apenas neste navegador.</span>
-            </div>`;
-          } else if (s.type === 'if_text') {
-            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:13px; color:#374151;">Texto a procurar:</span>
-                <input type="text" value="${s.value || ''}" onchange="app.updateStep('${s.id}', 'value', this.value)" placeholder="Ex: código de verificação" style="flex:1;">
-              </div>
-              <span style="font-size:12px; color:#6b7280;">🔍 <strong>Se texto na tela:</strong> o robô tira uma captura da tela, lê todo o texto via OCR do Windows e verifica se contém o texto informado (ignora maiúsculas/minúsculas). Os passos abaixo até "Senão" ou "Fim Se" só executam se o texto for encontrado.</span>
-            </div>`;
-          } else if (s.type === 'else_block') {
-            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
-              <span style="font-size:12px; color:#6b7280;">↪️ <strong>Senão:</strong> os passos abaixo até "Fim Se" executam quando o texto do "Se" <strong>NÃO</strong> for encontrado na tela.</span>
-            </div>`;
-          } else if (s.type === 'endif') {
-            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
-              <span style="font-size:12px; color:#6b7280;">🏁 <strong>Fim Se:</strong> encerra o bloco condicional. Todo "Se texto na tela" precisa de um "Fim Se" correspondente.</span>
-            </div>`;
-          }
 
-          const icon = s.type === 'key' ? '⌨️' : s.type === 'combo' ? '🎹' : s.type === 'type' ? '🔤' : s.type === 'wait' ? '⏱️' : s.type === 'site' ? '🌐' : s.type === 'focus' ? '🎯' : s.type === 'anchor' ? '📍' : s.type === 'totp' ? '🔐' : s.type === 'if_text' ? '🔍' : s.type === 'else_block' ? '↪️' : s.type === 'endif' ? '🏁' : '🚀';
-          const stepNumber = index + 1;
-          const nestLvl = stepNestLevel[index];
-          const nestStyle = nestLvl > 0 ? `margin-left:${nestLvl * 32}px; border-left:3px solid #93c5fd;` : '';
-          const condStyle = ['if_text','else_block','endif'].includes(s.type) ? 'background:#eff6ff; border-color:#93c5fd;' : '';
-
-          return `
-            <div class="step-card" draggable="true" style="${nestStyle}${condStyle}"
-                 ondragstart="app.dragStart(event, ${index})"
-                 ondragover="app.dragOver(event, ${index})"
-                 ondragleave="app.dragLeave(event)"
-                 ondrop="app.dropStep(event, ${index})"
-                 ondragend="app.dragEnd(event)">
-              <div class="step-controls">
-                <span class="step-drag-handle" title="Arraste para reordenar">⠿</span>
-                <button onclick="app.moveStep(${index}, -1)" ${index === 0 ? 'disabled' : ''} title="Mover para cima">▲</button>
-                <button onclick="app.moveStep(${index}, 1)" ${index === this.editingScript.steps.length - 1 ? 'disabled' : ''} title="Mover para baixo">▼</button>
-              </div>
-              <div class="step-icon" title="Passo ${stepNumber}">
-                <div style="font-size: 9px; font-weight: bold; color: #9ca3af; position: absolute; top: -6px; left: -6px; background: white; padding: 1px 3px; border-radius: 3px; border: 1px solid #e5e7eb;">#${stepNumber}</div>
-                ${icon}
-              </div>
-              <div class="step-content">
-                <div>${inputHtml}</div>
-                <div>
-                  <input type="text" value="${s.description}" oninput="app.updateStep('${s.id}', 'description', this.value)" placeholder="Descrição (ex: Clica no botão)">
-                  ${!['wait','if_text','else_block','endif'].includes(s.type) ? `
-                    <div style="display:flex; align-items:center; gap:6px; margin-top:8px;">
-                      <span style="font-size:11px; color:#6b7280; white-space:nowrap;" title="Tempo que o robô aguarda DEPOIS desta ação antes de seguir. Aumente se a tela/lista não acompanha.">⏳ Pausa após:</span>
-                      <input type="number" min="0" step="0.1" value="${this.msToSec(this.stepPause(s))}" onchange="app.updateStepSeconds('${s.id}', 'pause', this.value)" style="width:90px; padding:6px;">
-                      <span style="font-size:11px; color:#6b7280;">segundos</span>
-                    </div>
-                  ` : ''}
-                </div>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:6px;">
-                <button class="step-remove" onclick="app.duplicateStep('${s.id}')" title="Duplicar etapa" style="color:#005A40;">⧉</button>
-                <button class="step-remove" onclick="app.removeStep('${s.id}')" title="Excluir etapa">🗑️</button>
-              </div>
-            </div>
-          `;
-        });
-
-        // Ponto de inserção: o usuário clica onde o próximo passo deve entrar.
         const insertAt = Math.min(Math.max(0, this.insertAt || 0), this.editingScript.steps.length);
         this.insertAt = insertAt;
-        const divider = (pos) => `<div class="insert-point ${insertAt === pos ? 'active' : ''}" onclick="app.setInsertAt(${pos})" title="Inserir os próximos passos aqui"><span class="line"></span><span>${insertAt === pos ? '▼ os novos passos entram aqui' : '+ inserir aqui'}</span><span class="line"></span></div>`;
-
-        let stepsHtml;
-        if (stepCards.length === 0) {
-          stepsHtml = `<div class="empty-state">Nenhum passo adicionado. Use os botões acima.</div>`;
-        } else {
-          stepsHtml = divider(0) + stepCards.map((c, i) => c + divider(i + 1)).join('');
-        }
 
         let tipsHtml = '';
         if (this.editingScript.variables.length > 0) {
-          tipsHtml = `<div style="padding:12px; background:#eff6ff; border-top:1px solid #bfdbfe; font-size:13px; color:#1e40af; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <strong>Dica:</strong> Para usar variáveis no texto, copie e cole:
+          tipsHtml = `<div style="padding:8px 12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:var(--radius-lg); font-size:12px; color:#1e40af; display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+            <strong>Dica:</strong> Use nos textos:
             ${this.editingScript.variables.map(v => `<span class="code-tag" style="background:white;">{{${v.id}}}</span>`).join('')}
           </div>`;
         }
-        // Aviso específico: Alt+Tab via robô é instável no Windows.
         if (this.editingScript.steps.some(s => s.type === 'combo' && s.alt && s.value === 'Tab')) {
-          tipsHtml += `<div style="padding:12px; background:#fffbeb; border-top:1px solid #fde68a; font-size:13px; color:#92400e; display:flex; gap:8px; align-items:flex-start; flex-wrap:wrap;">
+          tipsHtml += `<div style="padding:8px 12px; background:#fffbeb; border:1px solid #fde68a; border-radius:var(--radius-lg); font-size:12px; color:#92400e; display:flex; gap:6px; align-items:flex-start; margin-top:8px;">
             <span>⚠️</span>
-            <div><strong>Sobre o Alt+Tab:</strong> o Windows costuma <strong>ignorar Alt+Tab enviado por robô</strong> (é uma proteção do sistema). Combinações como <strong>Ctrl+C, Ctrl+V, Alt+F4</strong> funcionam bem. Para <strong>alternar para o Firefox já aberto</strong> de forma confiável, use o passo <strong>🎯 Focar Firefox</strong> (traz a janela para a frente sem abrir nada novo).</div>
+            <div><strong>Alt+Tab</strong> é instável via robô. Use <strong>🎯 Focar</strong> para alternar janelas.</div>
           </div>`;
         }
 
-        // Preserva a rolagem da lista de etapas para a tela não "pular" para o topo a cada mudança.
-        const prevStepsScroll = (document.querySelector('.steps-list') || {}).scrollTop || 0;
-        const prevLeftScroll = (document.querySelector('.col-left') || {}).scrollTop || 0;
+        const centerHtml = this.editorView === 'graph' ? this.renderGraphView(stepNestLevel) : this.renderTimelineView(stepNestLevel);
+        const inspectorHtml = this.renderStepInspector();
+
+        const prevCenterScroll = (document.querySelector('.creator-col-center') || {}).scrollTop || 0;
+        const prevPropsScroll = (document.querySelector('.creator-col-props') || {}).scrollTop || 0;
 
         view.innerHTML = `
-          <div class="creator-header">
-            <h2 style="font-size:24px; color:#111827;">Criar / Editar Robô</h2>
-            <div style="display:flex; gap:12px;">
-              <button class="btn-outline" onclick="app.cancelEdit()">Cancelar</button>
-              <button class="btn-success" onclick="app.saveEditingScript()">💾 Salvar Robô</button>
+          <div class="creator-toolbar">
+            <div class="creator-toolbar-left">
+              <h2 style="font-size:16px; font-weight:700; color:var(--on-surface); white-space:nowrap;">Criar / Editar</h2>
+              <button class="btn-outline" style="padding:5px 12px; font-size:12px;" onclick="app.cancelEdit()">Cancelar</button>
+              <button class="btn-success" style="padding:5px 14px; font-size:12px;" onclick="app.saveEditingScript()">💾 Salvar</button>
+            </div>
+            <div class="creator-toolbar-center">
+              <button class="view-tab ${this.editorView === 'timeline' ? 'active' : ''}" onclick="app.switchEditorView('timeline')">📋 Linha do Tempo</button>
+              <button class="view-tab ${this.editorView === 'graph' ? 'active' : ''}" onclick="app.switchEditorView('graph')">🔀 Grafo em Nós</button>
+            </div>
+            <div class="creator-toolbar-right">
+              <span style="font-size:12px; color:var(--on-surface-variant);">${this.editingScript.steps.length} passos</span>
+              <div style="display:flex; align-items:center; gap:4px; padding:3px 8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:var(--radius-lg);">
+                <input type="checkbox" id="loop-cb" style="width:auto; margin:0;" ${this.editingScript.loop && this.editingScript.loop.enabled ? 'checked' : ''} onchange="app.toggleLoop()">
+                <label for="loop-cb" style="font-size:11px; font-weight:600; color:#166534; cursor:pointer; white-space:nowrap;">🔁 Loop</label>
+                ${this.editingScript.loop && this.editingScript.loop.enabled ? `<input type="number" value="${this.editingScript.loop.count || 2}" onchange="app.updateLoopCount(this.value)" style="width:45px; padding:2px 4px; font-size:11px; border-color:#bbf7d0; margin:0;">` : ''}
+              </div>
             </div>
           </div>
-          <div class="creator-columns">
-            <div class="col-left">
-              <div class="form-group">
-                <label>Nome do Robô</label>
-                <input type="text" value="${this.editingScript.name}" onchange="app.editingScript.name = this.value">
+          <div class="creator-col-props">
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.03em; color:var(--on-surface-variant);">Nome do Robô</label>
+              <input type="text" value="${this.editingScript.name}" onchange="app.editingScript.name = this.value" style="padding:8px 10px; font-size:13px;">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.03em; color:var(--on-surface-variant);">Descrição</label>
+              <textarea rows="2" onchange="app.editingScript.description = this.value" placeholder="O que este robô faz?" style="padding:8px 10px; font-size:13px;">${this.editingScript.description}</textarea>
+            </div>
+            <div style="background:var(--surface); padding:12px; border-radius:var(--radius-lg); border:1px solid var(--outline-variant);">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.03em; color:var(--on-surface-variant);">Variáveis</h3>
+                <button class="btn-outline" style="padding:3px 8px; font-size:11px;" onclick="app.addVariable()">+ Adicionar</button>
               </div>
-              <div class="form-group">
-                <label>Descrição</label>
-                <textarea rows="3" onchange="app.editingScript.description = this.value" placeholder="O que este robô faz?">${this.editingScript.description}</textarea>
+              ${varsHtml}
+            </div>
+            ${tipsHtml}
+          </div>
+          <div class="creator-col-center">
+            <div class="steps-toolbar-wrap">
+              <div class="steps-toolbar-toggle" onclick="app.toggleStepToolbar()">
+                <span style="font-size:12px; font-weight:700; color:var(--on-surface-variant);">➕ Adicionar Passo</span>
+                <span style="font-size:11px; color:var(--outline);">${this.showStepToolbar ? '▲' : '▼'}</span>
               </div>
-              <div style="background:#f9fafb; padding:20px; border-radius:12px; border:1px solid #e5e7eb;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                  <h3 style="font-size:14px; color:#374151;">⚙️ Variáveis Dinâmicas</h3>
-                  <button class="btn-outline" style="padding:4px 8px; font-size:12px;" onclick="app.addVariable()">+ Adicionar</button>
+              <div id="steps-toolbar-body" style="${this.showStepToolbar ? '' : 'display:none;'}">
+                <div class="steps-actions">
+                  <button onclick="app.addStep('key')">⌨️ Tecla</button>
+                  <button onclick="app.addStep('combo')">🎹 Combo</button>
+                  <button onclick="app.addStep('type')">🔤 Texto</button>
+                  <button onclick="app.addStep('wait')">⏱️ Esperar</button>
+                  <button onclick="app.addStep('run')">🚀 Programa</button>
+                  <button onclick="app.addStep('site')">🌐 Site</button>
+                  <button onclick="app.addStep('focus')">🎯 Focar</button>
+                  <button onclick="app.addStep('anchor')">📍 Âncora</button>
+                  <button onclick="app.addStep('totp')">🔐 TOTP</button>
+                  <button onclick="app.addStep('if_text')" style="background:#eff6ff; border-color:#93c5fd;">🔍 Se texto</button>
+                  <button onclick="app.addStep('else_block')" style="background:#eff6ff; border-color:#93c5fd;">↪️ Senão</button>
+                  <button onclick="app.addStep('endif')" style="background:#eff6ff; border-color:#93c5fd;">🏁 Fim Se</button>
                 </div>
-                ${varsHtml}
+                <div style="display:flex; gap:6px; flex-wrap:wrap; padding:4px 12px 8px; align-items:center;">
+                  <button class="btn-outline" onclick="app.downloadRecorder()" style="font-size:11px; padding:3px 8px; color:#7c3aed; border-color:#c4b5fd;">🎙️ Gravador</button>
+                  <label class="btn-outline" style="font-size:11px; padding:3px 8px; color:#7c3aed; border-color:#c4b5fd; cursor:pointer; display:inline-flex; align-items:center;">
+                    📥 Importar
+                    <input type="file" accept=".json" onchange="app.importRecording(event)" style="display:none;">
+                  </label>
+                  <span style="font-size:10px; color:#9ca3af; margin-left:auto;">Clique "inserir" na timeline para posicionar</span>
+                </div>
               </div>
             </div>
-            <div class=”col-right”>
-              <div class=”steps-header”>
-                <div style=”display:flex; justify-content:space-between; align-items:center; width:100%;”>
-                  <h3 style=”font-size:14px; color:#111827; margin:0;”>Passos do Robô <span style=”font-size:12px; color:#6b7280; font-weight:normal;”>(${this.editingScript.steps.length} passos)</span></h3>
-                  <button id=”steps-toolbar-btn” class=”btn-outline” style=”padding:4px 12px; font-size:12px;” onclick=”app.toggleStepToolbar()”>${this.showStepToolbar ? '▲ Esconder' : '➕ Adicionar passo'}</button>
-                </div>
-                <div id=”steps-toolbar-body” style=”${this.showStepToolbar ? '' : 'display:none;'}”>
-                  <div class=”steps-actions”>
-                    <button onclick=”app.addStep('key')”>⌨️ Tecla</button>
-                    <button onclick=”app.addStep('combo')”>🎹 Combo</button>
-                    <button onclick=”app.addStep('type')”>🔤 Texto</button>
-                    <button onclick=”app.addStep('wait')”>⏱️ Esperar</button>
-                    <button onclick=”app.addStep('run')”>🚀 Programa</button>
-                    <button onclick=”app.addStep('site')”>🌐 Site</button>
-                    <button onclick=”app.addStep('focus')”>🎯 Focar</button>
-                    <button onclick=”app.addStep('anchor')”>📍 Âncora</button>
-                    <button onclick=”app.addStep('totp')”>🔐 TOTP</button>
-                    <button onclick=”app.addStep('if_text')” style=”background:#eff6ff; border-color:#93c5fd;”>🔍 Se texto</button>
-                    <button onclick=”app.addStep('else_block')” style=”background:#eff6ff; border-color:#93c5fd;”>↪️ Senão</button>
-                    <button onclick=”app.addStep('endif')” style=”background:#eff6ff; border-color:#93c5fd;”>🏁 Fim Se</button>
-                  </div>
-                  <div style=”display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; padding-top:4px; border-top:1px dashed #d1d5db; align-items:center;”>
-                    <button class=”btn-outline” onclick=”app.downloadRecorder()” style=”font-size:11px; padding:4px 10px; color:#7c3aed; border-color:#c4b5fd;”>🎙️ Gravador</button>
-                    <label class=”btn-outline” style=”font-size:11px; padding:4px 10px; color:#7c3aed; border-color:#c4b5fd; cursor:pointer; display:inline-flex; align-items:center;”>
-                      📥 Importar
-                      <input type=”file” accept=”.json” onchange=”app.importRecording(event)” style=”display:none;”>
-                    </label>
-                    <span style=”font-size:11px; color:#9ca3af; margin-left:auto;”>💡 Clique em “inserir aqui” para posicionar</span>
-                  </div>
-                </div>
-              </div>
-              <div style="padding: 6px 16px; background: #f0fdf4; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between;">
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <input type="checkbox" id="loop-checkbox" ${this.editingScript.loop && this.editingScript.loop.enabled ? 'checked' : ''} onchange="app.toggleLoop()">
-                  <label for="loop-checkbox" style="font-size: 13px; font-weight: 600; color: #166534; cursor: pointer;">🔁 Loop</label>
-                </div>
-                ${this.editingScript.loop && this.editingScript.loop.enabled ? `
-                  <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="font-size: 12px; color: #166534;">Vezes:</span>
-                    <input type="number" value="${this.editingScript.loop.count || 2}" onchange="app.updateLoopCount(this.value)" style="width: 60px; padding: 3px; border-color: #bbf7d0;">
-                  </div>
-                ` : ''}
-              </div>
-              <div class="steps-list">
-                ${stepsHtml}
-              </div>
-              ${tipsHtml}
-            </div>
+            ${centerHtml}
+          </div>
+          <div class="creator-col-inspector">
+            ${inspectorHtml}
           </div>
         `;
 
-        // Restaura a rolagem onde o usuário estava (evita o "pulo" para o topo).
-        const newStepsList = document.querySelector('.steps-list');
-        if (newStepsList) newStepsList.scrollTop = prevStepsScroll;
-        const newLeft = document.querySelector('.col-left');
-        if (newLeft) newLeft.scrollTop = prevLeftScroll;
+        const newCenter = document.querySelector('.creator-col-center');
+        if (newCenter) newCenter.scrollTop = prevCenterScroll;
+        const newProps = document.querySelector('.creator-col-props');
+        if (newProps) newProps.scrollTop = prevPropsScroll;
       }
     };
 
