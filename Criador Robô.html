@@ -245,7 +245,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.5.0',
+      VERSION: '2.6.0',
       scripts: [],
       activeTab: 'runner',
       selectedScriptId: null,
@@ -521,9 +521,12 @@
       // Funções de Passos
       addStep(type) {
         // Adiciona o novo passo na posição selecionada pelo usuário
-        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'' };
+        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', if_text:'', else_block:'', endif:'' };
         const step = { id: this.generateId(), type, value: defaults[type] || '', description:'' };
         if (type === 'combo') { step.ctrl = false; step.alt = true; step.shift = false; } // começa como Alt+Tab
+        if (type === 'if_text') { step.description = 'Se texto na tela'; }
+        if (type === 'else_block') { step.description = 'Senão'; }
+        if (type === 'endif') { step.description = 'Fim Se'; }
         // Insere no ponto escolhido pelo usuário (padrão: topo). Avança o ponto para manter a ordem.
         const pos = Math.min(Math.max(0, this.insertAt || 0), this.editingScript.steps.length);
         this.editingScript.steps.splice(pos, 0, step);
@@ -784,11 +787,15 @@
           }
         }
 
+        let condDepth = 0; // nesting depth for if_text/else_block/endif
         stepsToExecute.forEach(step => {
-          let indent = hasLoop ? '  ' : '';
+          // else_block and endif close the current If level before writing
+          if (step.type === 'else_block' || step.type === 'endif') condDepth = Math.max(0, condDepth - 1);
+          let indent = (hasLoop ? '  ' : '') + '  '.repeat(condDepth);
 
           // Registro/narração antes de executar o passo (não rouba o foco da tela)
-          if (debug) {
+          const isStructural = ['else_block', 'endif'].includes(step.type);
+          if (debug && !isStructural) {
             const d = this.describeStep(step, script);
             const label = this.escapeVBSString(`${d.title}: ${d.detail}`);
             vbs += `${indent}dbgStep = dbgStep + 1\n`;
@@ -895,6 +902,66 @@
             vbs += `${indent}  WshShell.SendKeys totpCode\n`;
             vbs += `${indent}End If\n`;
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
+          } else if (step.type === 'if_text') {
+            const searchText = (step.value || '').replace(/"/g, '""');
+            const psOcr = [
+              "$ErrorActionPreference = 'Stop'",
+              "try {",
+              "  Add-Type -AssemblyName System.Drawing",
+              "  Add-Type -AssemblyName System.Windows.Forms",
+              "  Add-Type -AssemblyName System.Runtime.WindowsRuntime",
+              "  $null = [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime]",
+              "  $null = [Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]",
+              "  $null = [Windows.Storage.Streams.RandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]",
+              "  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds",
+              "  $bmp = New-Object System.Drawing.Bitmap($bounds.Width,$bounds.Height)",
+              "  $g = [System.Drawing.Graphics]::FromImage($bmp)",
+              "  $g.CopyFromScreen($bounds.Location,[System.Drawing.Point]::Empty,$bounds.Size)",
+              "  $g.Dispose()",
+              "  $tmpImg = [System.IO.Path]::GetTempFileName() + '.bmp'",
+              "  $bmp.Save($tmpImg,[System.Drawing.Imaging.ImageFormat]::Bmp)",
+              "  $bmp.Dispose()",
+              "  $file = [Windows.Storage.StorageFile]::GetFileFromPathAsync($tmpImg)",
+              "  while ($file.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $stream = $file.GetResults().OpenAsync([Windows.Storage.FileAccessMode]::Read)",
+              "  while ($stream.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $decoder = [Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream.GetResults())",
+              "  while ($decoder.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $softBmp = $decoder.GetResults().GetSoftwareBitmapAsync()",
+              "  while ($softBmp.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()",
+              "  $ocrResult = $engine.RecognizeAsync($softBmp.GetResults())",
+              "  while ($ocrResult.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  Write-Output $ocrResult.GetResults().Text",
+              "  Remove-Item $tmpImg -ErrorAction SilentlyContinue",
+              "} catch {",
+              "  Write-Output ''",
+              "}"
+            ].join("\r\n");
+            let utf16Ocr = '';
+            for (let ci = 0; ci < psOcr.length; ci++) {
+              const ch = psOcr.charCodeAt(ci);
+              utf16Ocr += String.fromCharCode(ch & 0xFF) + String.fromCharCode((ch >> 8) & 0xFF);
+            }
+            const psOcrEncoded = btoa(utf16Ocr);
+            vbs += `${indent}' ${step.description || 'Se texto na tela'}: "${step.value}"\n`;
+            vbs += `${indent}Set ocrFso = CreateObject("Scripting.FileSystemObject")\n`;
+            vbs += `${indent}ocrOutFile = ocrFso.GetSpecialFolder(2) & "\\ocr_rpa_out.txt"\n`;
+            vbs += `${indent}WshShell.Run "cmd /c powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${psOcrEncoded} > """ & ocrOutFile & """", 0, True\n`;
+            vbs += `${indent}ocrText = ""\n`;
+            vbs += `${indent}If ocrFso.FileExists(ocrOutFile) Then\n`;
+            vbs += `${indent}  Set ocrF = ocrFso.OpenTextFile(ocrOutFile, 1)\n`;
+            vbs += `${indent}  If Not ocrF.AtEndOfStream Then ocrText = LCase(ocrF.ReadAll())\n`;
+            vbs += `${indent}  ocrF.Close\n`;
+            vbs += `${indent}  ocrFso.DeleteFile ocrOutFile\n`;
+            vbs += `${indent}End If\n`;
+            vbs += `${indent}If InStr(ocrText, LCase("${searchText}")) > 0 Then\n`;
+            condDepth++;
+          } else if (step.type === 'else_block') {
+            vbs += `${indent}Else ' ${step.description || 'Senão'}\n`;
+            condDepth++;
+          } else if (step.type === 'endif') {
+            vbs += `${indent}End If ' ${step.description || 'Fim Se'}\n`;
           } else if (step.type === 'type') {
             let text = step.value;
 
@@ -922,7 +989,7 @@
           }
 
           // Registra erro do passo, se houver
-          if (debug) {
+          if (debug && !isStructural) {
             vbs += `${indent}If Err.Number <> 0 Then dbgLog.WriteLine "   >> ERRO no passo " & dbgStep & ": " & Err.Description : Err.Clear\n`;
           }
         });
@@ -1847,6 +1914,9 @@
         if (step.type === 'focus') return { icon: '🎯', title: 'Focar janela (Firefox)', detail: `Trazer "${step.value || 'Mozilla Firefox'}" para a frente${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'anchor') return { icon: '📍', title: 'Início padrão (ancorar foco)', detail: `Ctrl+L + ${Math.max(0, parseInt(step.value) || 0)} Tab — origem fixa a cada execução${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'totp') return { icon: '🔐', title: 'Código TOTP (Authenticator)', detail: `Gera e digita o código de 6 dígitos${suffix}`, delay: this.stepPause(step) };
+        if (step.type === 'if_text') return { icon: '🔍', title: 'Se texto na tela', detail: `Se "${step.value}" aparecer na tela${suffix}`, delay: 0 };
+        if (step.type === 'else_block') return { icon: '↪️', title: 'Senão', detail: `Caso o texto NÃO apareça${suffix}`, delay: 0 };
+        if (step.type === 'endif') return { icon: '🏁', title: 'Fim Se', detail: `Fecha o bloco condicional${suffix}`, delay: 0 };
         if (step.type === 'type') return { icon: '🔤', title: 'Digitar texto', detail: `"${this.resolveText(step.value, script)}"${suffix}`, delay: this.stepPause(step) };
         return { icon: '•', title: step.type, detail: `${step.value}${suffix}`, delay: 300 };
       },
@@ -2317,6 +2387,14 @@
           varsHtml = `<div class="empty-state" style="padding:20px;">Nenhuma variável criada.</div>`;
         }
 
+        // Compute visual nesting depth for conditional blocks
+        let uiCondDepth = 0;
+        const stepNestLevel = this.editingScript.steps.map(s => {
+          if (s.type === 'else_block' || s.type === 'endif') uiCondDepth = Math.max(0, uiCondDepth - 1);
+          const level = uiCondDepth;
+          if (s.type === 'if_text' || s.type === 'else_block') uiCondDepth++;
+          return level;
+        });
         const stepCards = this.editingScript.steps.map((s, index) => {
           let inputHtml = '';
           if (s.type === 'key') {
@@ -2371,13 +2449,32 @@
               </div>
               <span style="font-size:12px; color:#6b7280;">🔐 <strong>Código TOTP:</strong> gera automaticamente o código de 6 dígitos do Google Authenticator e digita no campo em foco. Para obter a chave secreta, ao cadastrar o MFA no sistema, copie a <strong>chave manual</strong> (texto em Base32, geralmente ao lado do QR Code). A chave fica salva apenas neste navegador.</span>
             </div>`;
+          } else if (s.type === 'if_text') {
+            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:13px; color:#374151;">Texto a procurar:</span>
+                <input type="text" value="${s.value || ''}" onchange="app.updateStep('${s.id}', 'value', this.value)" placeholder="Ex: código de verificação" style="flex:1;">
+              </div>
+              <span style="font-size:12px; color:#6b7280;">🔍 <strong>Se texto na tela:</strong> o robô tira uma captura da tela, lê todo o texto via OCR do Windows e verifica se contém o texto informado (ignora maiúsculas/minúsculas). Os passos abaixo até "Senão" ou "Fim Se" só executam se o texto for encontrado.</span>
+            </div>`;
+          } else if (s.type === 'else_block') {
+            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
+              <span style="font-size:12px; color:#6b7280;">↪️ <strong>Senão:</strong> os passos abaixo até "Fim Se" executam quando o texto do "Se" <strong>NÃO</strong> for encontrado na tela.</span>
+            </div>`;
+          } else if (s.type === 'endif') {
+            inputHtml = `<div style="display:flex; flex-direction:column; gap:6px;">
+              <span style="font-size:12px; color:#6b7280;">🏁 <strong>Fim Se:</strong> encerra o bloco condicional. Todo "Se texto na tela" precisa de um "Fim Se" correspondente.</span>
+            </div>`;
           }
 
-          const icon = s.type === 'key' ? '⌨️' : s.type === 'combo' ? '🎹' : s.type === 'type' ? '🔤' : s.type === 'wait' ? '⏱️' : s.type === 'site' ? '🌐' : s.type === 'focus' ? '🎯' : s.type === 'anchor' ? '📍' : s.type === 'totp' ? '🔐' : '🚀';
+          const icon = s.type === 'key' ? '⌨️' : s.type === 'combo' ? '🎹' : s.type === 'type' ? '🔤' : s.type === 'wait' ? '⏱️' : s.type === 'site' ? '🌐' : s.type === 'focus' ? '🎯' : s.type === 'anchor' ? '📍' : s.type === 'totp' ? '🔐' : s.type === 'if_text' ? '🔍' : s.type === 'else_block' ? '↪️' : s.type === 'endif' ? '🏁' : '🚀';
           const stepNumber = index + 1;
+          const nestLvl = stepNestLevel[index];
+          const nestStyle = nestLvl > 0 ? `margin-left:${nestLvl * 32}px; border-left:3px solid #93c5fd;` : '';
+          const condStyle = ['if_text','else_block','endif'].includes(s.type) ? 'background:#eff6ff; border-color:#93c5fd;' : '';
 
           return `
-            <div class="step-card" draggable="true"
+            <div class="step-card" draggable="true" style="${nestStyle}${condStyle}"
                  ondragstart="app.dragStart(event, ${index})"
                  ondragover="app.dragOver(event, ${index})"
                  ondragleave="app.dragLeave(event)"
@@ -2396,7 +2493,7 @@
                 <div>${inputHtml}</div>
                 <div>
                   <input type="text" value="${s.description}" oninput="app.updateStep('${s.id}', 'description', this.value)" placeholder="Descrição (ex: Clica no botão)">
-                  ${s.type !== 'wait' ? `
+                  ${!['wait','if_text','else_block','endif'].includes(s.type) ? `
                     <div style="display:flex; align-items:center; gap:6px; margin-top:8px;">
                       <span style="font-size:11px; color:#6b7280; white-space:nowrap;" title="Tempo que o robô aguarda DEPOIS desta ação antes de seguir. Aumente se a tela/lista não acompanha.">⏳ Pausa após:</span>
                       <input type="number" min="0" step="0.1" value="${this.msToSec(this.stepPause(s))}" onchange="app.updateStepSeconds('${s.id}', 'pause', this.value)" style="width:90px; padding:6px;">
@@ -2486,6 +2583,10 @@
                   <button onclick="app.addStep('focus')">🎯 Focar Firefox</button>
                   <button onclick="app.addStep('anchor')">📍 Início padrão (foco fixo)</button>
                   <button onclick="app.addStep('totp')">🔐 Código TOTP (Authenticator)</button>
+                  <span style="display:block; width:100%; border-top:1px dashed #d1d5db; margin:4px 0;"></span>
+                  <button onclick="app.addStep('if_text')" style="background:#eff6ff; border-color:#93c5fd;">🔍 Se texto na tela</button>
+                  <button onclick="app.addStep('else_block')" style="background:#eff6ff; border-color:#93c5fd;">↪️ Senão</button>
+                  <button onclick="app.addStep('endif')" style="background:#eff6ff; border-color:#93c5fd;">🏁 Fim Se</button>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; padding-top:8px; border-top:1px dashed #d1d5db;">
                   <button class="btn-outline" onclick="app.downloadRecorder()" style="font-size:12px; padding:6px 12px; color:#7c3aed; border-color:#c4b5fd;">🎙️ Baixar Gravador (.bat)</button>
