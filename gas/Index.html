@@ -111,8 +111,8 @@
     /* Aba: Criar / Editar */
     #creator-view { display: flex; width: 100%; padding: 16px 20px; flex-direction: column; }
     .creator-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--outline-variant); padding-bottom: 20px; margin-bottom: 24px; }
-    .creator-columns { display: flex; gap: 32px; flex: 1; overflow: hidden; }
-    .col-left { width: 330px; flex-shrink: 0; display: flex; flex-direction: column; gap: 24px; overflow-y: auto; padding-right: 12px; }
+    .creator-columns { display: flex; gap: 20px; flex: 1; overflow: hidden; }
+    .col-left { width: 280px; flex-shrink: 0; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; padding-right: 12px; }
     .col-right { flex: 1; display: flex; flex-direction: column; background: var(--surface-bright); border: 1px solid var(--outline-variant); border-radius: var(--radius-xl); overflow: hidden; }
 
     .var-card { background: var(--surface); border: 1px solid var(--outline-variant); padding: 16px; border-radius: var(--radius-lg); margin-bottom: 16px; position: relative; box-shadow: var(--shadow-sm); }
@@ -124,10 +124,11 @@
     .btn-remove-var { position: absolute; top: -10px; right: -10px; color: white; background: var(--error); border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 12px; opacity: 0; transition: opacity 0.2s; box-shadow: var(--shadow-sm); }
     .var-card:hover .btn-remove-var { opacity: 1; }
 
-    .steps-header { padding: 20px; background: var(--surface); border-bottom: 1px solid var(--outline-variant); display: flex; justify-content: space-between; align-items: center; }
-    .steps-actions button { background: var(--surface-low); border: 1px solid var(--outline-variant); padding: 8px 14px; border-radius: var(--radius-lg); font-size: 13px; font-weight: 600; margin-left: 8px; color: var(--on-surface-variant); }
+    .steps-header { padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--outline-variant); display: flex; flex-direction: column; gap: 6px; }
+    .steps-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    .steps-actions button { background: var(--surface-low); border: 1px solid var(--outline-variant); padding: 5px 10px; border-radius: var(--radius-lg); font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
     .steps-actions button:hover { background: #e7f5ee; border-color: #a7e3c9; color: var(--primary); }
-    .steps-list { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; }
+    .steps-list { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; }
 
     /* Ponto de inserção: escolher onde o novo passo entra */
     .insert-point { display: flex; align-items: center; justify-content: center; min-height: 16px; cursor: pointer; opacity: 0.3; transition: opacity 0.15s; }
@@ -138,7 +139,7 @@
     .insert-point .line { flex: 1; height: 1px; background: transparent; }
     .insert-point:hover .line, .insert-point.active .line { background: #a7e3c9; }
 
-    .step-card { background: var(--surface); border: 1px solid var(--outline-variant); border-radius: var(--radius-xl); padding: 16px; display: flex; gap: 20px; align-items: center; box-shadow: var(--shadow-sm); transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s; }
+    .step-card { background: var(--surface); border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); padding: 8px 12px; display: flex; gap: 10px; align-items: center; box-shadow: var(--shadow-sm); transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s; }
     .step-card:hover { border-color: var(--outline); box-shadow: var(--shadow-md); }
     .step-card.dragging { opacity: 0.4; border-style: dashed; border-color: var(--primary-container); }
     .step-card.drag-over { border-color: var(--primary-container); box-shadow: 0 0 0 2px rgba(0,90,64,0.25); }
@@ -148,8 +149,8 @@
     .step-controls { display: flex; flex-direction: column; gap: 4px; }
     .step-controls button { color: var(--outline); padding: 4px; font-size: 12px; background: var(--surface-low); border-radius: 4px; border: 1px solid transparent; }
     .step-controls button:hover:not(:disabled) { color: var(--on-surface); border-color: var(--outline-variant); }
-    .step-icon { width: 48px; height: 48px; border-radius: 50%; background: #e7f5ee; border: 1px solid #cdeadd; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; position: relative; }
-    .step-content { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .step-icon { width: 36px; height: 36px; border-radius: 50%; background: #e7f5ee; border: 1px solid #cdeadd; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; position: relative; }
+    .step-content { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .step-remove { color: var(--outline); padding: 10px; border-radius: var(--radius-lg); background: var(--surface-low); }
     .step-remove:hover { color: var(--error); background: var(--error-container); }
 
@@ -245,9 +246,10 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.6.0',
+      VERSION: '2.6.1',
       scripts: [],
       activeTab: 'runner',
+      showStepToolbar: true,
       selectedScriptId: null,
       editingScript: null,
       insertAt: 0,
@@ -516,6 +518,14 @@
         if (this.editingScript.loop) {
           this.editingScript.loop.count = parseInt(count) || 1;
         }
+      },
+
+      toggleStepToolbar() {
+        this.showStepToolbar = !this.showStepToolbar;
+        const body = document.getElementById('steps-toolbar-body');
+        if (body) body.style.display = this.showStepToolbar ? '' : 'none';
+        const btn = document.getElementById('steps-toolbar-btn');
+        if (btn) btn.innerHTML = this.showStepToolbar ? '▲ Esconder' : '➕ Adicionar passo';
       },
 
       // Funções de Passos
@@ -2486,7 +2496,7 @@
                 <button onclick="app.moveStep(${index}, 1)" ${index === this.editingScript.steps.length - 1 ? 'disabled' : ''} title="Mover para baixo">▼</button>
               </div>
               <div class="step-icon" title="Passo ${stepNumber}">
-                <div style="font-size: 10px; font-weight: bold; color: #9ca3af; position: absolute; top: -8px; left: -8px; background: white; padding: 2px 4px; border-radius: 4px; border: 1px solid #e5e7eb;">#${stepNumber}</div>
+                <div style="font-size: 9px; font-weight: bold; color: #9ca3af; position: absolute; top: -6px; left: -6px; background: white; padding: 1px 3px; border-radius: 3px; border: 1px solid #e5e7eb;">#${stepNumber}</div>
                 ${icon}
               </div>
               <div class="step-content">
@@ -2567,44 +2577,46 @@
                 ${varsHtml}
               </div>
             </div>
-            <div class="col-right">
-              <div class="steps-header">
-                <div>
-                  <h3 style="font-size:16px; color:#111827;">Passos do Robô</h3>
-                  <p style="font-size:12px; color:#6b7280; margin-top:2px;">💡 Clique em <strong>“+ inserir aqui”</strong> entre os passos para escolher onde o próximo será adicionado.</p>
+            <div class=”col-right”>
+              <div class=”steps-header”>
+                <div style=”display:flex; justify-content:space-between; align-items:center; width:100%;”>
+                  <h3 style=”font-size:14px; color:#111827; margin:0;”>Passos do Robô <span style=”font-size:12px; color:#6b7280; font-weight:normal;”>(${this.editingScript.steps.length} passos)</span></h3>
+                  <button id=”steps-toolbar-btn” class=”btn-outline” style=”padding:4px 12px; font-size:12px;” onclick=”app.toggleStepToolbar()”>${this.showStepToolbar ? '▲ Esconder' : '➕ Adicionar passo'}</button>
                 </div>
-                <div class="steps-actions">
-                  <button onclick="app.addStep('key')">⌨️ Tecla</button>
-                  <button onclick="app.addStep('combo')">🎹 Combinação (2 teclas)</button>
-                  <button onclick="app.addStep('type')">🔤 Digitar Texto</button>
-                  <button onclick="app.addStep('wait')">⏱️ Esperar</button>
-                  <button onclick="app.addStep('run')">🚀 Abrir Programa</button>
-                  <button onclick="app.addStep('site')">🌐 Abrir Site (Firefox)</button>
-                  <button onclick="app.addStep('focus')">🎯 Focar Firefox</button>
-                  <button onclick="app.addStep('anchor')">📍 Início padrão (foco fixo)</button>
-                  <button onclick="app.addStep('totp')">🔐 Código TOTP (Authenticator)</button>
-                  <span style="display:block; width:100%; border-top:1px dashed #d1d5db; margin:4px 0;"></span>
-                  <button onclick="app.addStep('if_text')" style="background:#eff6ff; border-color:#93c5fd;">🔍 Se texto na tela</button>
-                  <button onclick="app.addStep('else_block')" style="background:#eff6ff; border-color:#93c5fd;">↪️ Senão</button>
-                  <button onclick="app.addStep('endif')" style="background:#eff6ff; border-color:#93c5fd;">🏁 Fim Se</button>
-                </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; padding-top:8px; border-top:1px dashed #d1d5db;">
-                  <button class="btn-outline" onclick="app.downloadRecorder()" style="font-size:12px; padding:6px 12px; color:#7c3aed; border-color:#c4b5fd;">🎙️ Baixar Gravador (.bat)</button>
-                  <label class="btn-outline" style="font-size:12px; padding:6px 12px; color:#7c3aed; border-color:#c4b5fd; cursor:pointer; display:inline-flex; align-items:center;">
-                    📥 Importar Gravação (.json)
-                    <input type="file" accept=".json" onchange="app.importRecording(event)" style="display:none;">
-                  </label>
+                <div id=”steps-toolbar-body” style=”${this.showStepToolbar ? '' : 'display:none;'}”>
+                  <div class=”steps-actions”>
+                    <button onclick=”app.addStep('key')”>⌨️ Tecla</button>
+                    <button onclick=”app.addStep('combo')”>🎹 Combo</button>
+                    <button onclick=”app.addStep('type')”>🔤 Texto</button>
+                    <button onclick=”app.addStep('wait')”>⏱️ Esperar</button>
+                    <button onclick=”app.addStep('run')”>🚀 Programa</button>
+                    <button onclick=”app.addStep('site')”>🌐 Site</button>
+                    <button onclick=”app.addStep('focus')”>🎯 Focar</button>
+                    <button onclick=”app.addStep('anchor')”>📍 Âncora</button>
+                    <button onclick=”app.addStep('totp')”>🔐 TOTP</button>
+                    <button onclick=”app.addStep('if_text')” style=”background:#eff6ff; border-color:#93c5fd;”>🔍 Se texto</button>
+                    <button onclick=”app.addStep('else_block')” style=”background:#eff6ff; border-color:#93c5fd;”>↪️ Senão</button>
+                    <button onclick=”app.addStep('endif')” style=”background:#eff6ff; border-color:#93c5fd;”>🏁 Fim Se</button>
+                  </div>
+                  <div style=”display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; padding-top:4px; border-top:1px dashed #d1d5db; align-items:center;”>
+                    <button class=”btn-outline” onclick=”app.downloadRecorder()” style=”font-size:11px; padding:4px 10px; color:#7c3aed; border-color:#c4b5fd;”>🎙️ Gravador</button>
+                    <label class=”btn-outline” style=”font-size:11px; padding:4px 10px; color:#7c3aed; border-color:#c4b5fd; cursor:pointer; display:inline-flex; align-items:center;”>
+                      📥 Importar
+                      <input type=”file” accept=”.json” onchange=”app.importRecording(event)” style=”display:none;”>
+                    </label>
+                    <span style=”font-size:11px; color:#9ca3af; margin-left:auto;”>💡 Clique em “inserir aqui” para posicionar</span>
+                  </div>
                 </div>
               </div>
-              <div style="padding: 12px 20px; background: #f0fdf4; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between;">
-                <div style="display: flex; align-items: center; gap: 8px;">
+              <div style="padding: 6px 16px; background: #f0fdf4; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between;">
+                <div style="display: flex; align-items: center; gap: 6px;">
                   <input type="checkbox" id="loop-checkbox" ${this.editingScript.loop && this.editingScript.loop.enabled ? 'checked' : ''} onchange="app.toggleLoop()">
-                  <label for="loop-checkbox" style="font-size: 14px; font-weight: 600; color: #166534; cursor: pointer;">🔁 Repetir todos os passos (Loop)</label>
+                  <label for="loop-checkbox" style="font-size: 13px; font-weight: 600; color: #166534; cursor: pointer;">🔁 Loop</label>
                 </div>
                 ${this.editingScript.loop && this.editingScript.loop.enabled ? `
-                  <div style="display: flex; align-items: center; gap: 8px;">
-                    <span style="font-size: 13px; color: #166534;">Quantas vezes?</span>
-                    <input type="number" value="${this.editingScript.loop.count || 2}" onchange="app.updateLoopCount(this.value)" style="width: 70px; padding: 4px; border-color: #bbf7d0;">
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span style="font-size: 12px; color: #166534;">Vezes:</span>
+                    <input type="number" value="${this.editingScript.loop.count || 2}" onchange="app.updateLoopCount(this.value)" style="width: 60px; padding: 3px; border-color: #bbf7d0;">
                   </div>
                 ` : ''}
               </div>
