@@ -136,7 +136,7 @@
     .inspector-actions .btn-danger:hover { color: var(--error); background: var(--error-container); border-color: var(--error); }
 
     /* Steps toolbar (add step buttons) */
-    .steps-toolbar-wrap { background: var(--surface-bright); border: 1px solid var(--outline-variant); border-radius: var(--radius-xl); margin-bottom: 12px; overflow: hidden; }
+    .steps-toolbar-wrap { background: var(--surface-bright); border: 1px solid var(--outline-variant); border-radius: var(--radius-xl); margin-bottom: 12px; overflow: hidden; flex-shrink: 0; position: sticky; top: 0; z-index: 5; }
     .steps-toolbar-toggle { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; cursor: pointer; }
     .steps-toolbar-toggle:hover { background: var(--surface-low); }
     .steps-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; }
