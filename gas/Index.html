@@ -300,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.7.0',
+      VERSION: '2.8.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -561,14 +561,38 @@
         if (field === 'type') this.renderCreator();
       },
 
-      // Funções de Loop
-      toggleLoop() {
-        if (!this.editingScript.loop) {
-          this.editingScript.loop = { enabled: true, count: 2 };
+      // Fonte de Dados (Nenhuma / Loop / CSV)
+      getDataSourceMode() {
+        if (!this.editingScript) return 'none';
+        const csv = this.editingScript.csvConfig;
+        if (csv && csv.enabled) return 'csv';
+        const loop = this.editingScript.loop;
+        if (loop && loop.enabled) return 'loop';
+        return 'none';
+      },
+      setDataSource(mode) {
+        if (mode === 'loop') {
+          if (!this.editingScript.loop) this.editingScript.loop = { enabled: true, count: 2 };
+          else this.editingScript.loop.enabled = true;
+          if (this.editingScript.csvConfig) this.editingScript.csvConfig.enabled = false;
+        } else if (mode === 'csv') {
+          if (!this.editingScript.csvConfig) this.editingScript.csvConfig = { enabled: true, filePath: '', delimiter: ';', hasHeaders: true };
+          else this.editingScript.csvConfig.enabled = true;
+          if (this.editingScript.loop) this.editingScript.loop.enabled = false;
         } else {
-          this.editingScript.loop.enabled = !this.editingScript.loop.enabled;
+          if (this.editingScript.loop) this.editingScript.loop.enabled = false;
+          if (this.editingScript.csvConfig) this.editingScript.csvConfig.enabled = false;
         }
         this.renderCreator();
+      },
+      updateCsvConfig(field, value) {
+        if (!this.editingScript.csvConfig) this.editingScript.csvConfig = { enabled: true, filePath: '', delimiter: ';', hasHeaders: true };
+        if (field === 'hasHeaders') value = !!value;
+        this.editingScript.csvConfig[field] = value;
+      },
+      toggleLoop() {
+        const mode = this.getDataSourceMode();
+        this.setDataSource(mode === 'loop' ? 'none' : 'loop');
       },
       updateLoopCount(count) {
         if (this.editingScript.loop) {
@@ -1018,9 +1042,52 @@
         // Em depuração, segue mesmo se um passo falhar, para registrar o erro no log
         if (debug) vbs += `On Error Resume Next\n`;
 
-        // Lógica de Loop
-        const hasLoop = script.loop && script.loop.enabled;
-        if (hasLoop) {
+        // Lógica de Fonte de Dados (Loop simples ou CSV)
+        const hasCsv = script.csvConfig && script.csvConfig.enabled && script.csvConfig.filePath;
+        const hasLoop = !hasCsv && script.loop && script.loop.enabled;
+
+        if (hasCsv) {
+          const csvPath = this.escapeVBSString(script.csvConfig.filePath);
+          const delim = this.escapeVBSString(script.csvConfig.delimiter || ';');
+          vbs += `' --- Leitura de Planilha CSV ---\n`;
+          vbs += `Dim csvFso, csvFile, csvLine, csvCols, csvRow, csvHeaders, csvI\n`;
+          vbs += `Set csvFso = CreateObject("Scripting.FileSystemObject")\n`;
+          vbs += `If Not csvFso.FileExists("${csvPath}") Then\n`;
+          vbs += `  MsgBox "Arquivo CSV não encontrado: ${csvPath}", 16, "Erro"\n`;
+          vbs += `  WScript.Quit\n`;
+          vbs += `End If\n`;
+          vbs += `Set csvFile = csvFso.OpenTextFile("${csvPath}", 1)\n`;
+          if (script.csvConfig.hasHeaders !== false) {
+            vbs += `csvLine = csvFile.ReadLine\n`;
+            vbs += `csvHeaders = Split(csvLine, "${delim}")\n`;
+          }
+          vbs += `csvRow = 0\n`;
+          vbs += `Do While Not csvFile.AtEndOfStream\n`;
+          vbs += `  csvRow = csvRow + 1\n`;
+          vbs += `  csvLine = csvFile.ReadLine\n`;
+          vbs += `  csvCols = Split(csvLine, "${delim}")\n`;
+          // Map columns to variables by header name or index
+          const scriptVarsForCsv = script.variables || [];
+          if (script.csvConfig.hasHeaders !== false) {
+            vbs += `  ' Mapear colunas para variáveis pelo cabeçalho\n`;
+            vbs += `  For csvI = 0 To UBound(csvHeaders)\n`;
+            vbs += `    Select Case Trim(csvHeaders(csvI))\n`;
+            scriptVarsForCsv.forEach(v => {
+              if (v.type !== 'date_calc') {
+                vbs += `      Case "${this.escapeVBSString(v.name)}": ${v.id} = Trim(csvCols(csvI))\n`;
+              }
+            });
+            vbs += `    End Select\n`;
+            vbs += `  Next\n`;
+          } else {
+            scriptVarsForCsv.forEach((v, idx) => {
+              if (v.type !== 'date_calc') {
+                vbs += `  If UBound(csvCols) >= ${idx} Then ${v.id} = Trim(csvCols(${idx}))\n`;
+              }
+            });
+          }
+          if (debug) vbs += `  dbgLog.WriteLine "--- Linha CSV " & csvRow & " ---"\n`;
+        } else if (hasLoop) {
           vbs += `Dim loopCount\n`;
           vbs += `For loopCount = 1 To ${script.loop.count}\n`;
           vbs += `  ' --- Início da Repetição (Ciclo ' & loopCount & ') ---\n`;
@@ -1034,7 +1101,7 @@
         stepsToExecute.forEach(step => {
           // else_block and endif close the current If level before writing
           if (step.type === 'else_block' || step.type === 'endif') condDepth = Math.max(0, condDepth - 1);
-          let indent = (hasLoop ? '  ' : '') + '  '.repeat(condDepth);
+          let indent = ((hasLoop || hasCsv) ? '  ' : '') + '  '.repeat(condDepth);
 
           // Registro/narração antes de executar o passo (não rouba o foco da tela)
           const isStructural = ['else_block', 'endif'].includes(step.type);
@@ -1237,7 +1304,10 @@
           }
         });
 
-        if (hasLoop) {
+        if (hasCsv) {
+          vbs += `Loop\n`;
+          vbs += `csvFile.Close\n`;
+        } else if (hasLoop) {
           vbs += `Next\n`;
         }
 
@@ -2166,13 +2236,17 @@
 
       buildSimOps(script) {
         const stepsExec = [...script.steps];
-        const hasLoop = script.loop && script.loop.enabled;
-        const count = hasLoop ? (parseInt(script.loop.count) || 1) : 1;
+        const hasCsv = script.csvConfig && script.csvConfig.enabled && script.csvConfig.filePath;
+        const hasLoop = !hasCsv && script.loop && script.loop.enabled;
+        const count = hasLoop ? (parseInt(script.loop.count) || 1) : (hasCsv ? 3 : 1);
         const ops = [];
+        if (hasCsv) ops.push({ icon: '📂', title: 'Abrir CSV', detail: script.csvConfig.filePath.split('\\').pop(), delay: 0 });
         for (let c = 1; c <= count; c++) {
-          if (hasLoop) ops.push({ icon: '🔁', title: `Ciclo ${c} de ${count}`, detail: 'Início da repetição', delay: 0 });
+          if (hasCsv) ops.push({ icon: '📊', title: `Linha CSV ${c}`, detail: 'Leitura e mapeamento de variáveis', delay: 0 });
+          else if (hasLoop) ops.push({ icon: '🔁', title: `Ciclo ${c} de ${count}`, detail: 'Início da repetição', delay: 0 });
           stepsExec.forEach(step => ops.push(this.describeStep(step, script)));
         }
+        if (hasCsv) ops.push({ icon: '✅', title: 'CSV concluído', detail: `${count} linhas simuladas (real: todas as linhas)`, delay: 0 });
         return ops;
       },
 
@@ -2676,11 +2750,12 @@
             </div>
             <div class="creator-toolbar-right">
               <span style="font-size:12px; color:var(--on-surface-variant);">${this.editingScript.steps.length} passos</span>
-              <div style="display:flex; align-items:center; gap:4px; padding:3px 8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:var(--radius-lg);">
-                <input type="checkbox" id="loop-cb" style="width:auto; margin:0;" ${this.editingScript.loop && this.editingScript.loop.enabled ? 'checked' : ''} onchange="app.toggleLoop()">
-                <label for="loop-cb" style="font-size:11px; font-weight:600; color:#166534; cursor:pointer; white-space:nowrap;">🔁 Loop</label>
-                ${this.editingScript.loop && this.editingScript.loop.enabled ? `<input type="number" value="${this.editingScript.loop.count || 2}" onchange="app.updateLoopCount(this.value)" style="width:45px; padding:2px 4px; font-size:11px; border-color:#bbf7d0; margin:0;">` : ''}
-              </div>
+              ${(() => {
+                const dsMode = this.getDataSourceMode();
+                if (dsMode === 'csv') return `<span style="font-size:11px; font-weight:600; color:#1e40af; padding:3px 8px; background:#eff6ff; border:1px solid #93c5fd; border-radius:var(--radius-lg); white-space:nowrap;">📊 CSV</span>`;
+                if (dsMode === 'loop') return `<span style="font-size:11px; font-weight:600; color:#166534; padding:3px 8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:var(--radius-lg); white-space:nowrap;">🔁 Loop ×${this.editingScript.loop.count || 2}</span>`;
+                return `<span style="font-size:11px; color:var(--on-surface-variant); padding:3px 8px; background:var(--surface-variant); border-radius:var(--radius-lg); white-space:nowrap;">1× execução</span>`;
+              })()}
             </div>
           </div>
           <div class="creator-col-props">
@@ -2698,6 +2773,53 @@
                 <button class="btn-outline" style="padding:3px 8px; font-size:11px;" onclick="app.addVariable()">+ Adicionar</button>
               </div>
               ${varsHtml}
+            </div>
+            <div style="background:var(--surface); padding:12px; border-radius:var(--radius-lg); border:1px solid var(--outline-variant);">
+              <h3 style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.03em; color:var(--on-surface-variant); margin-bottom:10px;">Fonte de Dados</h3>
+              ${(() => {
+                const dsMode = this.getDataSourceMode();
+                const csv = this.editingScript.csvConfig || {};
+                return `
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; color:var(--on-surface);">
+                    <input type="radio" name="ds-mode" style="width:auto; margin:0;" ${dsMode === 'none' ? 'checked' : ''} onchange="app.setDataSource('none')"> Nenhuma (1× execução)
+                  </label>
+                  <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; color:var(--on-surface);">
+                    <input type="radio" name="ds-mode" style="width:auto; margin:0;" ${dsMode === 'loop' ? 'checked' : ''} onchange="app.setDataSource('loop')"> 🔁 Loop simples
+                  </label>
+                  ${dsMode === 'loop' ? `<div style="margin-left:20px; display:flex; align-items:center; gap:6px;">
+                    <label style="font-size:11px; color:var(--on-surface-variant);">Repetições:</label>
+                    <input type="number" min="1" value="${this.editingScript.loop ? this.editingScript.loop.count || 2 : 2}" onchange="app.updateLoopCount(this.value)" style="width:60px; padding:4px 6px; font-size:12px;">
+                  </div>` : ''}
+                  <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; color:var(--on-surface);">
+                    <input type="radio" name="ds-mode" style="width:auto; margin:0;" ${dsMode === 'csv' ? 'checked' : ''} onchange="app.setDataSource('csv')"> 📊 Planilha CSV
+                  </label>
+                  ${dsMode === 'csv' ? `<div style="margin-left:20px; display:flex; flex-direction:column; gap:6px; padding:8px; background:#eff6ff; border:1px solid #93c5fd; border-radius:var(--radius);">
+                    <div>
+                      <label style="font-size:11px; font-weight:600; color:#1e40af;">Caminho do arquivo</label>
+                      <input type="text" placeholder="C:\\Dados\\planilha.csv" value="${csv.filePath || ''}" onchange="app.updateCsvConfig('filePath', this.value)" style="padding:6px 8px; font-size:12px; width:100%; margin-top:2px;">
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                      <div style="flex:1;">
+                        <label style="font-size:11px; font-weight:600; color:#1e40af;">Delimitador</label>
+                        <select onchange="app.updateCsvConfig('delimiter', this.value)" style="padding:4px 6px; font-size:12px; width:100%; margin-top:2px;">
+                          <option value=";" ${(csv.delimiter || ';') === ';' ? 'selected' : ''}>; (ponto e vírgula)</option>
+                          <option value="," ${csv.delimiter === ',' ? 'selected' : ''}>, (vírgula)</option>
+                          <option value="\\t" ${csv.delimiter === '\\t' ? 'selected' : ''}>Tab</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style="display:flex; align-items:center; gap:4px; font-size:11px; font-weight:600; color:#1e40af; margin-top:16px;">
+                          <input type="checkbox" style="width:auto; margin:0;" ${csv.hasHeaders !== false ? 'checked' : ''} onchange="app.updateCsvConfig('hasHeaders', this.checked)"> Cabeçalho
+                        </label>
+                      </div>
+                    </div>
+                    <div style="font-size:10px; color:#3b82f6; line-height:1.4;">
+                      💡 O cabeçalho do CSV deve ter os mesmos nomes das variáveis acima. Cada linha do CSV executa todos os passos uma vez.
+                    </div>
+                  </div>` : ''}
+                </div>`;
+              })()}
             </div>
             ${tipsHtml}
           </div>
