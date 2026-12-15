@@ -1,9 +1,12 @@
 Set WshShell = CreateObject("WScript.Shell")
 Set clickFso = CreateObject("Scripting.FileSystemObject")
 
+Dim tempDir
+tempDir = WshShell.ExpandEnvironmentStrings("%TEMP%")
+
 ' --- Compilar roborpa_ocr.exe ---
 Dim ocrExe, ocrCsFile, ocrCsc
-ocrExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\roborpa_ocr.exe"
+ocrExe = tempDir & "\roborpa_ocr.exe"
 
 ' Deletar versao antiga para forcar recompilacao
 If clickFso.FileExists(ocrExe) Then clickFso.DeleteFile ocrExe
@@ -18,25 +21,37 @@ If Not clickFso.FileExists(ocrCsc) Then
   WScript.Quit
 End If
 
-ocrCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\roborpa_ocr.cs"
+ocrCsFile = tempDir & "\roborpa_ocr.cs"
 Dim ocrWinMd, ocrRuntimeDll, ocrNetDir
 ocrNetDir = clickFso.GetParentFolderName(ocrCsc)
 ocrWinMd = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\System32\WinMetadata"
 ocrRuntimeDll = ocrNetDir & "\System.Runtime.WindowsRuntime.dll"
 
-MsgBox "Usando csc.exe: " & ocrCsc & vbCrLf & "Runtime DLL: " & ocrRuntimeDll & vbCrLf & "WinMetadata: " & ocrWinMd, 64, "Info"
+' Verificar se arquivos de referencia existem
+Dim missing
+missing = ""
+If Not clickFso.FileExists(ocrRuntimeDll) Then missing = missing & vbCrLf & "  " & ocrRuntimeDll
+If Not clickFso.FileExists(ocrWinMd & "\Windows.Foundation.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Foundation.winmd"
+If Not clickFso.FileExists(ocrWinMd & "\Windows.Graphics.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Graphics.winmd"
+If Not clickFso.FileExists(ocrWinMd & "\Windows.Media.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Media.winmd"
+If Not clickFso.FileExists(ocrWinMd & "\Windows.Storage.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Storage.winmd"
 
+If missing <> "" Then
+  MsgBox "Arquivos de referencia NAO encontrados:" & missing, 48, "Aviso"
+Else
+  MsgBox "Todos os arquivos de referencia encontrados OK." & vbCrLf & vbCrLf & "csc.exe: " & ocrCsc, 64, "Info"
+End If
+
+' Escrever codigo C#
 Set ocrW = clickFso.CreateTextFile(ocrCsFile, True)
 ocrW.WriteLine "using System;"
 ocrW.WriteLine "using System.IO;"
 ocrW.WriteLine "using System.Drawing;"
 ocrW.WriteLine "using System.Drawing.Imaging;"
 ocrW.WriteLine "using System.Windows.Forms;"
-ocrW.WriteLine "using System.Runtime.InteropServices.WindowsRuntime;"
 ocrW.WriteLine "using Windows.Graphics.Imaging;"
 ocrW.WriteLine "using Windows.Media.Ocr;"
 ocrW.WriteLine "using Windows.Storage;"
-ocrW.WriteLine "using Windows.Storage.Streams;"
 ocrW.WriteLine "class RoboOcr {"
 ocrW.WriteLine "  static T Await<T>(Windows.Foundation.IAsyncOperation<T> op) {"
 ocrW.WriteLine "    while (op.Status == Windows.Foundation.AsyncStatus.Started) System.Threading.Thread.Sleep(30);"
@@ -117,16 +132,16 @@ ocrW.WriteLine "  }"
 ocrW.WriteLine "}"
 ocrW.Close
 
-' Compilar
-Dim compileCmd
-compileCmd = """" & ocrCsc & """ /nologo /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:""" & ocrRuntimeDll & """ /r:""" & ocrWinMd & "\Windows.Foundation.winmd"" /r:""" & ocrWinMd & "\Windows.Graphics.winmd"" /r:""" & ocrWinMd & "\Windows.Media.winmd"" /r:""" & ocrWinMd & "\Windows.Storage.winmd"" /out:""" & ocrExe & """ """ & ocrCsFile & """"
+' Criar arquivo .bat para compilacao (captura erros melhor)
+Dim batFile, compileOut
+batFile = tempDir & "\roborpa_compile.bat"
+compileOut = tempDir & "\ocr_compile_log.txt"
+Set batW = clickFso.CreateTextFile(batFile, True)
+batW.WriteLine "@echo off"
+batW.WriteLine """" & ocrCsc & """ /nologo /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:""" & ocrRuntimeDll & """ /r:""" & ocrWinMd & "\Windows.Foundation.winmd"" /r:""" & ocrWinMd & "\Windows.Graphics.winmd"" /r:""" & ocrWinMd & "\Windows.Media.winmd"" /r:""" & ocrWinMd & "\Windows.Storage.winmd"" /out:""" & ocrExe & """ """ & ocrCsFile & """ > """ & compileOut & """ 2>&1"
+batW.Close
 
-MsgBox "Compilando..." & vbCrLf & vbCrLf & "Comando:" & vbCrLf & compileCmd, 64, "Compilacao"
-
-' Rodar compilacao visivel para ver erros
-Dim compileOut
-compileOut = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\ocr_compile_log.txt"
-WshShell.Run "cmd /c " & compileCmd & " > """ & compileOut & """ 2>&1", 0, True
+WshShell.Run """" & batFile & """", 0, True
 
 Dim compileResult
 compileResult = ""
@@ -136,20 +151,23 @@ If clickFso.FileExists(compileOut) Then
   f.Close
   clickFso.DeleteFile compileOut
 End If
+If clickFso.FileExists(batFile) Then clickFso.DeleteFile batFile
 
 If clickFso.FileExists(ocrExe) Then
   MsgBox "Compilacao OK!" & vbCrLf & ocrExe & vbCrLf & vbCrLf & "Agora vamos testar o OCR na tela...", 64, "Sucesso"
 Else
+  ' Mostrar primeiros 1000 chars do erro
+  If Len(compileResult) > 1000 Then compileResult = Left(compileResult, 1000) & "..."
   MsgBox "FALHA na compilacao!" & vbCrLf & vbCrLf & "Erros:" & vbCrLf & compileResult, 16, "Erro"
-  clickFso.DeleteFile ocrCsFile
+  If clickFso.FileExists(ocrCsFile) Then clickFso.DeleteFile ocrCsFile
   WScript.Quit
 End If
 
-clickFso.DeleteFile ocrCsFile
+If clickFso.FileExists(ocrCsFile) Then clickFso.DeleteFile ocrCsFile
 
-' --- Teste 1: OCR fulltext ---
+' --- Teste: OCR fulltext ---
 Dim ocrOutFile, ocrResult2
-ocrOutFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\ocr_test_out.txt"
+ocrOutFile = tempDir & "\ocr_test_out.txt"
 WshShell.Run """" & ocrExe & """ fulltext """" """ & ocrOutFile & """", 0, True
 
 ocrResult2 = "(vazio)"
@@ -160,7 +178,6 @@ If clickFso.FileExists(ocrOutFile) Then
   clickFso.DeleteFile ocrOutFile
 End If
 
-' Mostrar primeiros 500 chars do OCR
 If Len(ocrResult2) > 500 Then ocrResult2 = Left(ocrResult2, 500) & "..."
 MsgBox "Texto detectado na tela:" & vbCrLf & vbCrLf & ocrResult2, 64, "Resultado OCR"
 
