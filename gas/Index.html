@@ -300,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.10.0',
+      VERSION: '2.11.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -611,11 +611,12 @@
       // Funções de Passos
       addStep(type) {
         // Adiciona o novo passo na posição selecionada pelo usuário
-        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', click_text:'', if_text:'', else_block:'', endif:'' };
+        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', click_text:'', scroll:'5', if_text:'', else_block:'', endif:'' };
         const step = { id: this.generateId(), type, value: defaults[type] || '', description:'' };
         if (type === 'combo') { step.ctrl = false; step.alt = true; step.shift = false; }
         if (type === 'click') { step.clickX = '500'; step.clickY = '300'; step.clickType = 'single'; }
         if (type === 'click_text') { step.offsetX = '200'; step.offsetY = '0'; step.clickType = 'single'; }
+        if (type === 'scroll') { step.scrollDir = 'down'; step.scrollX = ''; step.scrollY = ''; }
         if (type === 'if_text') { step.description = 'Se texto na tela'; }
         if (type === 'else_block') { step.description = 'Senão'; }
         if (type === 'endif') { step.description = 'Fim Se'; }
@@ -716,6 +717,7 @@
           totp: { icon: '🔐', label: 'TOTP', color: '#fdf2f8', border: '#f9a8d4' },
           click: { icon: '🖱️', label: 'Clique', color: '#fdf4ff', border: '#e879f9' },
           click_text: { icon: '🔎', label: 'Clicar Texto', color: '#fdf4ff', border: '#c084fc' },
+          scroll: { icon: '↕️', label: 'Rolar Tela', color: '#fdf4ff', border: '#e879f9' },
           if_text: { icon: '🔍', label: 'Se texto', color: '#eff6ff', border: '#93c5fd' },
           else_block: { icon: '↪️', label: 'Senão', color: '#eff6ff', border: '#93c5fd' },
           endif: { icon: '🏁', label: 'Fim Se', color: '#eff6ff', border: '#93c5fd' }
@@ -736,6 +738,7 @@
           case 'totp': return 'Código TOTP';
           case 'click': return 'Clique em (' + (step.clickX || 0) + ', ' + (step.clickY || 0) + ')';
           case 'click_text': return 'Clicar em "' + (step.value || '...').substring(0, 20) + '" +(' + (step.offsetX || 0) + ',' + (step.offsetY || 0) + ')';
+          case 'scroll': return 'Rolar ' + (step.scrollDir === 'up' ? 'para cima' : 'para baixo') + ' ' + (parseInt(step.value) || 0) + 'x';
           case 'if_text': return 'Se: "' + (step.value || '...') + '"';
           case 'else_block': return 'Senão';
           case 'endif': return 'Fim Se';
@@ -802,6 +805,15 @@
               '<option value="double"' + (s.clickType === 'double' ? ' selected' : '') + '>Duplo clique</option>' +
             '</select></div>' +
             '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px; margin-top:8px;">Captura a tela via OCR, encontra o texto e clica ao lado dele. Use deslocamento X para clicar no campo à direita do rótulo.</div>';
+        } else if (s.type === 'scroll') {
+          inputHtml = '<div class="inspector-section"><label>Direção</label><select onchange="app.updateStep(\'' + s.id + '\', \'scrollDir\', this.value)">' +
+              '<option value="down"' + (s.scrollDir !== 'up' ? ' selected' : '') + '>Para baixo</option>' +
+              '<option value="up"' + (s.scrollDir === 'up' ? ' selected' : '') + '>Para cima</option>' +
+            '</select></div>' +
+            '<div class="inspector-section"><label>Quantidade (giros da roda do mouse)</label><input type="number" min="1" step="1" value="' + (parseInt(s.value) || 1) + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" style="width:80px;"></div>' +
+            '<div class="inspector-section"><label>Posição X (opcional)</label><input type="number" min="0" value="' + (s.scrollX || '') + '" onchange="app.updateStep(\'' + s.id + '\', \'scrollX\', this.value)" placeholder="onde o mouse estiver"></div>' +
+            '<div class="inspector-section"><label>Posição Y (opcional)</label><input type="number" min="0" value="' + (s.scrollY || '') + '" onchange="app.updateStep(\'' + s.id + '\', \'scrollY\', this.value)" placeholder="onde o mouse estiver"></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px; margin-top:8px;">Gira a roda do mouse. O navegador rola a área que está embaixo do mouse: informe X,Y sobre a tabela se o mouse puder estar em cima do menu lateral. Cada giro rola cerca de 3 linhas.</div>';
         } else if (s.type === 'if_text') {
           inputHtml = '<div class="inspector-section"><label>Texto a procurar na tela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: código de verificação"></div>' +
             '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">O robô captura a tela, lê via OCR do Windows e verifica se contém o texto (ignora maiúsculas).</div>';
@@ -932,7 +944,7 @@
       },
       // Pausas padrão (ms) após cada tipo de ação
       defaultPause(type) {
-        return type === 'site' ? 6000 : type === 'run' ? 1000 : type === 'totp' ? 1000 : type === 'click' ? 500 : type === 'click_text' ? 1500 : type === 'type' ? 500 : 300;
+        return type === 'site' ? 6000 : type === 'run' ? 1000 : type === 'totp' ? 1000 : type === 'click' ? 500 : type === 'click_text' ? 1500 : type === 'scroll' ? 500 : type === 'type' ? 500 : 300;
       },
       // Pausa efetiva de um passo: usa a definida pelo usuário, senão o padrão do tipo
       stepPause(step) {
@@ -1029,14 +1041,14 @@
         const hasClickText = script.steps.some(s => s.type === 'click_text');
         const hasIfText = script.steps.some(s => s.type === 'if_text');
         const hasOcr = hasClickText || hasIfText;
-        const hasClick = script.steps.some(s => s.type === 'click') || hasClickText;
+        const hasClick = script.steps.some(s => s.type === 'click' || s.type === 'scroll') || hasClickText;
         if (hasClick) {
           vbs += `\n' --- Helper de Clique do Mouse (compilado via csc.exe) ---\n`;
           vbs += `Dim clickExe, clickCsFile, clickCsc, clickRet\n`;
           if (hasClickText) {
             vbs += `Dim ctOutFile, ctCoords, ctParts, ctX, ctY, ctF, ctTry\n`;
           }
-          vbs += `clickExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_click.exe"\n`;
+          vbs += `clickExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_click2.exe"\n`;
           vbs += `Set clickFso = CreateObject("Scripting.FileSystemObject")\n`;
           vbs += `If Not clickFso.FileExists(clickExe) Then\n`;
           vbs += `  clickCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe"\n`;
@@ -1046,17 +1058,18 @@
           vbs += `  If Not clickFso.FileExists(clickCsc) Then\n`;
           vbs += `    MsgBox "csc.exe nao encontrado. Clique do mouse nao funcionara.", 48, "Aviso"\n`;
           vbs += `  Else\n`;
-          vbs += `    clickCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_click.cs"\n`;
+          vbs += `    clickCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_click2.cs"\n`;
           vbs += `    Set clickF = clickFso.CreateTextFile(clickCsFile, True)\n`;
           vbs += `    clickF.WriteLine "using System; using System.Runtime.InteropServices; using System.Threading;"\n`;
           vbs += `    clickF.WriteLine "class RoboClick {"\n`;
           vbs += `    clickF.WriteLine "  [DllImport(""user32.dll"")] static extern bool SetCursorPos(int x, int y);"\n`;
-          vbs += `    clickF.WriteLine "  [DllImport(""user32.dll"")] static extern void mouse_event(uint f, uint x, uint y, uint d, int i);"\n`;
+          vbs += `    clickF.WriteLine "  [DllImport(""user32.dll"")] static extern void mouse_event(uint f, uint x, uint y, int d, int i);"\n`;
           vbs += `    clickF.WriteLine "  static void Main(string[] a) {"\n`;
           vbs += `    clickF.WriteLine "    if (a.Length < 2) return;"\n`;
           vbs += `    clickF.WriteLine "    int x = int.Parse(a[0]), y = int.Parse(a[1]);"\n`;
           vbs += `    clickF.WriteLine "    string t = a.Length > 2 ? a[2] : ""single"";"\n`;
-          vbs += `    clickF.WriteLine "    SetCursorPos(x, y); Thread.Sleep(80);"\n`;
+          vbs += `    clickF.WriteLine "    if (x >= 0 && y >= 0) { SetCursorPos(x, y); Thread.Sleep(80); }"\n`;
+          vbs += `    clickF.WriteLine "    if (t == ""scroll"") { int n = a.Length > 3 ? int.Parse(a[3]) : 0; int s = n < 0 ? -120 : 120; for (int i = 0; i < Math.Abs(n); i++) { mouse_event(2048,0,0,s,0); Thread.Sleep(40); } return; }"\n`;
           vbs += `    clickF.WriteLine "    if (t == ""right"") { mouse_event(8,0,0,0,0); mouse_event(16,0,0,0,0); }"\n`;
           vbs += `    clickF.WriteLine "    else if (t == ""double"") { mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); Thread.Sleep(60); mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }"\n`;
           vbs += `    clickF.WriteLine "    else { mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }"\n`;
@@ -1623,6 +1636,14 @@
             const ct = step.clickType || 'single';
             vbs += `${indent}If clickFso.FileExists(clickExe) Then ' ${step.description || 'Clique em (' + cx + ',' + cy + ')'}\n`;
             vbs += `${indent}  WshShell.Run """" & clickExe & """ ${cx} ${cy} ${ct}", 0, True\n`;
+            vbs += `${indent}End If\n`;
+            vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
+          } else if (step.type === 'scroll') {
+            const scN = Math.max(1, parseInt(step.value) || 1) * (step.scrollDir === 'up' ? 1 : -1);
+            const scX = step.scrollX === '' || step.scrollX == null ? -1 : (parseInt(step.scrollX) || 0);
+            const scY = step.scrollY === '' || step.scrollY == null ? -1 : (parseInt(step.scrollY) || 0);
+            vbs += `${indent}If clickFso.FileExists(clickExe) Then ' ${step.description || 'Rolar tela'}\n`;
+            vbs += `${indent}  WshShell.Run """" & clickExe & """ ${scX} ${scY} scroll ${scN}", 0, True\n`;
             vbs += `${indent}End If\n`;
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           } else if (step.type === 'click_text') {
@@ -2631,6 +2652,7 @@
               if (s.type === 'combo') { step.ctrl = !!s.ctrl; step.alt = !!s.alt; step.shift = !!s.shift; }
               if (s.type === 'click') { step.clickX = s.clickX || '500'; step.clickY = s.clickY || '300'; step.clickType = s.clickType || 'single'; }
               if (s.type === 'click_text') { step.offsetX = s.offsetX || '200'; step.offsetY = s.offsetY || '0'; step.clickType = s.clickType || 'single'; }
+              if (s.type === 'scroll') { step.scrollDir = s.scrollDir === 'up' ? 'up' : 'down'; step.scrollX = s.scrollX || ''; step.scrollY = s.scrollY || ''; }
               return step;
             });
 
@@ -2681,6 +2703,7 @@
         if (step.type === 'totp') return { icon: '🔐', title: 'Código TOTP (Authenticator)', detail: `Gera e digita o código de 6 dígitos${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'click') { const ct = step.clickType === 'double' ? 'Duplo clique' : step.clickType === 'right' ? 'Clique direito' : 'Clique'; return { icon: '🖱️', title: ct + ' do mouse', detail: `(${step.clickX || 0}, ${step.clickY || 0})${suffix}`, delay: this.stepPause(step) }; }
         if (step.type === 'click_text') { return { icon: '🔎', title: 'Clicar no Texto', detail: `"${(step.value || '...').substring(0,20)}" +(${step.offsetX||0}, ${step.offsetY||0})${suffix}`, delay: this.stepPause(step) }; }
+        if (step.type === 'scroll') return { icon: '↕️', title: 'Rolar tela', detail: `${step.scrollDir === 'up' ? 'Para cima' : 'Para baixo'}, ${parseInt(step.value) || 1} giro(s)${step.scrollX !== '' && step.scrollX != null ? ' em (' + step.scrollX + ', ' + step.scrollY + ')' : ''}${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'if_text') return { icon: '🔍', title: 'Se texto na tela', detail: `Se "${step.value}" aparecer na tela${suffix}`, delay: 0 };
         if (step.type === 'else_block') return { icon: '↪️', title: 'Senão', detail: `Caso o texto NÃO apareça${suffix}`, delay: 0 };
         if (step.type === 'endif') return { icon: '🏁', title: 'Fim Se', detail: `Fecha o bloco condicional${suffix}`, delay: 0 };
@@ -3301,6 +3324,7 @@
                   <button onclick="app.addStep('anchor')">📍 Âncora</button>
                   <button onclick="app.addStep('totp')">🔐 TOTP</button>
                   <button onclick="app.addStep('click')" style="background:#fdf4ff; border-color:#e879f9;">🖱️ Clique</button>
+                  <button onclick="app.addStep('scroll')" style="background:#fdf4ff; border-color:#e879f9;">↕️ Rolar Tela</button>
                   <button onclick="app.addStep('click_text')" style="background:#fdf4ff; border-color:#c084fc;">🔎 Clicar Texto</button>
                   <button onclick="app.addStep('if_text')" style="background:#eff6ff; border-color:#93c5fd;">🔍 Se texto</button>
                   <button onclick="app.addStep('else_block')" style="background:#eff6ff; border-color:#93c5fd;">↪️ Senão</button>
