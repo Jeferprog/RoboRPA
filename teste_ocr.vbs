@@ -22,10 +22,11 @@ If Not clickFso.FileExists(ocrCsc) Then
 End If
 
 ocrCsFile = tempDir & "\roborpa_ocr.cs"
-Dim ocrWinMd, ocrRuntimeDll, ocrNetDir
+Dim ocrWinMd, ocrRuntimeDll, ocrFacadesDir, ocrNetDir
 ocrNetDir = clickFso.GetParentFolderName(ocrCsc)
 ocrWinMd = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\System32\WinMetadata"
 ocrRuntimeDll = ocrNetDir & "\System.Runtime.WindowsRuntime.dll"
+ocrFacadesDir = ocrNetDir & "\Facades"
 
 ' Verificar se arquivos de referencia existem
 Dim missing
@@ -35,6 +36,8 @@ If Not clickFso.FileExists(ocrWinMd & "\Windows.Foundation.winmd") Then missing 
 If Not clickFso.FileExists(ocrWinMd & "\Windows.Graphics.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Graphics.winmd"
 If Not clickFso.FileExists(ocrWinMd & "\Windows.Media.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Media.winmd"
 If Not clickFso.FileExists(ocrWinMd & "\Windows.Storage.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Storage.winmd"
+If Not clickFso.FolderExists(ocrFacadesDir) Then missing = missing & vbCrLf & "  " & ocrFacadesDir & " (pasta)"
+If Not clickFso.FileExists(ocrFacadesDir & "\System.Runtime.dll") Then missing = missing & vbCrLf & "  " & ocrFacadesDir & "\System.Runtime.dll"
 
 If missing <> "" Then
   MsgBox "Arquivos de referencia NAO encontrados:" & missing, 48, "Aviso"
@@ -138,7 +141,7 @@ batFile = tempDir & "\roborpa_compile.bat"
 compileOut = tempDir & "\ocr_compile_log.txt"
 Set batW = clickFso.CreateTextFile(batFile, True)
 batW.WriteLine "@echo off"
-batW.WriteLine """" & ocrCsc & """ /nologo /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:""" & ocrRuntimeDll & """ /r:""" & ocrWinMd & "\Windows.Foundation.winmd"" /r:""" & ocrWinMd & "\Windows.Graphics.winmd"" /r:""" & ocrWinMd & "\Windows.Media.winmd"" /r:""" & ocrWinMd & "\Windows.Storage.winmd"" /out:""" & ocrExe & """ """ & ocrCsFile & """ > """ & compileOut & """ 2>&1"
+batW.WriteLine """" & ocrCsc & """ /nologo /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:""" & ocrRuntimeDll & """ /r:""" & ocrFacadesDir & "\System.Runtime.dll"" /r:""" & ocrWinMd & "\Windows.Foundation.winmd"" /r:""" & ocrWinMd & "\Windows.Graphics.winmd"" /r:""" & ocrWinMd & "\Windows.Media.winmd"" /r:""" & ocrWinMd & "\Windows.Storage.winmd"" /out:""" & ocrExe & """ """ & ocrCsFile & """ > """ & compileOut & """ 2>&1"
 batW.Close
 
 WshShell.Run """" & batFile & """", 0, True
