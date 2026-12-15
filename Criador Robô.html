@@ -300,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.9.0',
+      VERSION: '2.10.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -986,7 +986,7 @@
         let vbs = `' ==========================================\n`;
         vbs += `' Robô: ${script.name}\n`;
         vbs += `' Descrição: ${script.description}\n`;
-        vbs += `' Gerado pelo Cresol RPA Web\n`;
+        vbs += `' Gerado pelo Cresol RPA Web v${this.VERSION}\n`;
         vbs += `' ==========================================\n\n`;
         vbs += `Set WshShell = WScript.CreateObject("WScript.Shell")\n`;
 
@@ -1034,7 +1034,7 @@
           vbs += `\n' --- Helper de Clique do Mouse (compilado via csc.exe) ---\n`;
           vbs += `Dim clickExe, clickCsFile, clickCsc, clickRet\n`;
           if (hasClickText) {
-            vbs += `Dim ctOutFile, ctCoords, ctParts, ctX, ctY, ctF\n`;
+            vbs += `Dim ctOutFile, ctCoords, ctParts, ctX, ctY, ctF, ctTry\n`;
           }
           vbs += `clickExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_click.exe"\n`;
           vbs += `Set clickFso = CreateObject("Scripting.FileSystemObject")\n`;
@@ -1632,23 +1632,32 @@
             const ctClickType = step.clickType || 'single';
             vbs += `${indent}' ${step.description || 'Clicar no texto'}: "${step.value}"\n`;
             vbs += `${indent}ctOutFile = clickFso.GetSpecialFolder(2) & "\\click_text_rpa_out.txt"\n`;
-            vbs += `${indent}If clickFso.FileExists(ocrExe) Then\n`;
-            vbs += `${indent}  WshShell.Run """" & ocrExe & """ find ""${ctSearchText}"" """ & ctOutFile & """", 0, True\n`;
-            vbs += `${indent}End If\n`;
             vbs += `${indent}ctCoords = ""\n`;
-            vbs += `${indent}If clickFso.FileExists(ctOutFile) Then\n`;
-            vbs += `${indent}  Set ctF = clickFso.OpenTextFile(ctOutFile, 1, False, -1)\n`;
-            vbs += `${indent}  If Not ctF.AtEndOfStream Then ctCoords = Trim(Replace(Replace(ctF.ReadAll(), vbCr, ""), vbLf, ""))\n`;
-            vbs += `${indent}  ctF.Close\n`;
-            vbs += `${indent}  clickFso.DeleteFile ctOutFile\n`;
-            vbs += `${indent}End If\n`;
-            vbs += `${indent}If InStr(ctCoords, ",") > 0 And Left(ctCoords, 5) <> "ERROR" And ctCoords <> "NOT_FOUND" Then\n`;
+            vbs += `${indent}For ctTry = 1 To 4\n`;
+            vbs += `${indent}  If Not clickFso.FileExists(ocrExe) Then\n`;
+            vbs += `${indent}    ctCoords = "helper de OCR nao foi compilado (" & ocrExe & ")"\n`;
+            vbs += `${indent}    Exit For\n`;
+            vbs += `${indent}  End If\n`;
+            vbs += `${indent}  WshShell.Run """" & ocrExe & """ find ""${ctSearchText}"" """ & ctOutFile & """", 0, True\n`;
+            vbs += `${indent}  ctCoords = ""\n`;
+            vbs += `${indent}  If clickFso.FileExists(ctOutFile) Then\n`;
+            vbs += `${indent}    Set ctF = clickFso.OpenTextFile(ctOutFile, 1, False, -1)\n`;
+            vbs += `${indent}    If Not ctF.AtEndOfStream Then ctCoords = Trim(Replace(Replace(ctF.ReadAll(), vbCr, ""), vbLf, ""))\n`;
+            vbs += `${indent}    ctF.Close\n`;
+            vbs += `${indent}    clickFso.DeleteFile ctOutFile\n`;
+            vbs += `${indent}  End If\n`;
+            vbs += `${indent}  If InStr(ctCoords, ",") > 0 And Left(ctCoords, 5) <> "ERROR" Then Exit For\n`;
+            vbs += `${indent}  ${sleepCmd} 1500\n`;
+            vbs += `${indent}Next\n`;
+            vbs += `${indent}If InStr(ctCoords, ",") > 0 And Left(ctCoords, 5) <> "ERROR" Then\n`;
             vbs += `${indent}  ctParts = Split(ctCoords, ",")\n`;
             vbs += `${indent}  ctX = CInt(ctParts(0)) + (${ctOffX})\n`;
             vbs += `${indent}  ctY = CInt(ctParts(1)) + (${ctOffY})\n`;
             vbs += `${indent}  If clickFso.FileExists(clickExe) Then\n`;
             vbs += `${indent}    WshShell.Run """" & clickExe & """ " & ctX & " " & ctY & " ${ctClickType}", 0, True\n`;
             vbs += `${indent}  End If\n`;
+            vbs += `${indent}Else\n`;
+            vbs += `${indent}  WshShell.Popup "Clicar Texto: não encontrei ""${ctSearchText}"" na tela." & vbCrLf & "Detalhe: " & ctCoords, 5, "Cresol RPA", 48\n`;
             vbs += `${indent}End If\n`;
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           } else if (step.type === 'type') {
