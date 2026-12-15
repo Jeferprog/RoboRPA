@@ -1015,6 +1015,8 @@
         }
 
         const hasClickText = script.steps.some(s => s.type === 'click_text');
+        const hasIfText = script.steps.some(s => s.type === 'if_text');
+        const hasOcr = hasClickText || hasIfText;
         const hasClick = script.steps.some(s => s.type === 'click') || hasClickText;
         if (hasClick) {
           vbs += `\n' --- Helper de Clique do Mouse (compilado via csc.exe) ---\n`;
@@ -1051,6 +1053,123 @@
           vbs += `    clickF.Close\n`;
           vbs += `    WshShell.Run """" & clickCsc & """ /nologo /out:""" & clickExe & """ """ & clickCsFile & """", 0, True\n`;
           vbs += `    clickFso.DeleteFile clickCsFile\n`;
+          vbs += `  End If\n`;
+          vbs += `End If\n`;
+        }
+
+        if (hasOcr) {
+          vbs += `\n' --- Helper de OCR (compilado via csc.exe com WinRT) ---\n`;
+          vbs += `Dim ocrExe, ocrCsFile, ocrCsc, ocrOutFile, ocrText, ocrF2\n`;
+          vbs += `ocrExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr.exe"\n`;
+          if (!hasClick) vbs += `Set clickFso = CreateObject("Scripting.FileSystemObject")\n`;
+          vbs += `If Not clickFso.FileExists(ocrExe) Then\n`;
+          vbs += `  ocrCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"\n`;
+          vbs += `  If Not clickFso.FileExists(ocrCsc) Then\n`;
+          vbs += `    ocrCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe"\n`;
+          vbs += `  End If\n`;
+          vbs += `  If Not clickFso.FileExists(ocrCsc) Then\n`;
+          vbs += `    MsgBox "csc.exe nao encontrado. OCR nao funcionara.", 48, "Aviso"\n`;
+          vbs += `  Else\n`;
+          vbs += `    ocrCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr.cs"\n`;
+          vbs += `    Dim ocrWinMd, ocrRuntimeDll, ocrNetDir\n`;
+          vbs += `    ocrNetDir = clickFso.GetParentFolderName(ocrCsc)\n`;
+          vbs += `    ocrWinMd = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\System32\\WinMetadata"\n`;
+          vbs += `    ocrRuntimeDll = ocrNetDir & "\\System.Runtime.WindowsRuntime.dll"\n`;
+          vbs += `    Set ocrW = clickFso.CreateTextFile(ocrCsFile, True)\n`;
+          vbs += `    ocrW.WriteLine "using System;"\n`;
+          vbs += `    ocrW.WriteLine "using System.IO;"\n`;
+          vbs += `    ocrW.WriteLine "using System.Drawing;"\n`;
+          vbs += `    ocrW.WriteLine "using System.Drawing.Imaging;"\n`;
+          vbs += `    ocrW.WriteLine "using System.Windows.Forms;"\n`;
+          vbs += `    ocrW.WriteLine "using System.Runtime.InteropServices.WindowsRuntime;"\n`;
+          vbs += `    ocrW.WriteLine "using Windows.Graphics.Imaging;"\n`;
+          vbs += `    ocrW.WriteLine "using Windows.Media.Ocr;"\n`;
+          vbs += `    ocrW.WriteLine "using Windows.Storage;"\n`;
+          vbs += `    ocrW.WriteLine "using Windows.Storage.Streams;"\n`;
+          vbs += `    ocrW.WriteLine "class RoboOcr {"\n`;
+          vbs += `    ocrW.WriteLine "  static T Await<T>(Windows.Foundation.IAsyncOperation<T> op) {"\n`;
+          vbs += `    ocrW.WriteLine "    while (op.Status == Windows.Foundation.AsyncStatus.Started) System.Threading.Thread.Sleep(30);"\n`;
+          vbs += `    ocrW.WriteLine "    if (op.Status == Windows.Foundation.AsyncStatus.Error) throw op.ErrorCode;"\n`;
+          vbs += `    ocrW.WriteLine "    return op.GetResults();"\n`;
+          vbs += `    ocrW.WriteLine "  }"\n`;
+          vbs += `    ocrW.WriteLine "  static void Main(string[] a) {"\n`;
+          vbs += `    ocrW.WriteLine "    try {"\n`;
+          vbs += `    ocrW.WriteLine "      string mode = a.Length > 0 ? a[0] : ""fulltext"";"\n`;
+          vbs += `    ocrW.WriteLine "      string searchText = a.Length > 1 ? a[1] : """";"\n`;
+          vbs += `    ocrW.WriteLine "      string outFile = a.Length > 2 ? a[2] : """";"\n`;
+          vbs += `    ocrW.WriteLine "      var bounds = Screen.PrimaryScreen.Bounds;"\n`;
+          vbs += `    ocrW.WriteLine "      using (var bmp = new Bitmap(bounds.Width, bounds.Height)) {"\n`;
+          vbs += `    ocrW.WriteLine "        using (var g = Graphics.FromImage(bmp)) {"\n`;
+          vbs += `    ocrW.WriteLine "          g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);"\n`;
+          vbs += `    ocrW.WriteLine "        }"\n`;
+          vbs += `    ocrW.WriteLine "        string tmp = Path.GetTempFileName() + "".bmp"";"\n`;
+          vbs += `    ocrW.WriteLine "        bmp.Save(tmp, ImageFormat.Bmp);"\n`;
+          vbs += `    ocrW.WriteLine "        var sf = Await(StorageFile.GetFileFromPathAsync(tmp));"\n`;
+          vbs += `    ocrW.WriteLine "        var stream = Await(sf.OpenAsync(FileAccessMode.Read));"\n`;
+          vbs += `    ocrW.WriteLine "        var decoder = Await(BitmapDecoder.CreateAsync(stream));"\n`;
+          vbs += `    ocrW.WriteLine "        var sbmp = Await(decoder.GetSoftwareBitmapAsync());"\n`;
+          vbs += `    ocrW.WriteLine "        var engine = OcrEngine.TryCreateFromUserProfileLanguages();"\n`;
+          vbs += `    ocrW.WriteLine "        var result = Await(engine.RecognizeAsync(sbmp));"\n`;
+          vbs += `    ocrW.WriteLine "        stream.Dispose();"\n`;
+          vbs += `    ocrW.WriteLine "        try { File.Delete(tmp); } catch {}"\n`;
+          vbs += `    ocrW.WriteLine "        if (mode == ""fulltext"") {"\n`;
+          vbs += `    ocrW.WriteLine "          string txt = result.Text ?? """";"\n`;
+          vbs += `    ocrW.WriteLine "          if (outFile != """") File.WriteAllText(outFile, txt);"\n`;
+          vbs += `    ocrW.WriteLine "          else Console.Write(txt);"\n`;
+          vbs += `    ocrW.WriteLine "        } else if (mode == ""find"") {"\n`;
+          vbs += `    ocrW.WriteLine "          string sl = searchText.ToLower();"\n`;
+          vbs += `    ocrW.WriteLine "          bool found = false;"\n`;
+          vbs += `    ocrW.WriteLine "          foreach (var line in result.Lines) {"\n`;
+          vbs += `    ocrW.WriteLine "            string lt = line.Text.ToLower();"\n`;
+          vbs += `    ocrW.WriteLine "            if (!lt.Contains(sl)) continue;"\n`;
+          vbs += `    ocrW.WriteLine "            var words = line.Words;"\n`;
+          vbs += `    ocrW.WriteLine "            for (int i = 0; i < words.Count; i++) {"\n`;
+          vbs += `    ocrW.WriteLine "              if (words[i].Text.ToLower().Contains(sl)) {"\n`;
+          vbs += `    ocrW.WriteLine "                var r = words[i].BoundingRect;"\n`;
+          vbs += `    ocrW.WriteLine "                int cx = (int)(r.X + r.Width / 2);"\n`;
+          vbs += `    ocrW.WriteLine "                int cy = (int)(r.Y + r.Height / 2);"\n`;
+          vbs += `    ocrW.WriteLine "                string res = cx + "","" + cy;"\n`;
+          vbs += `    ocrW.WriteLine "                if (outFile != """") File.WriteAllText(outFile, res);"\n`;
+          vbs += `    ocrW.WriteLine "                else Console.Write(res);"\n`;
+          vbs += `    ocrW.WriteLine "                found = true; break;"\n`;
+          vbs += `    ocrW.WriteLine "              }"\n`;
+          vbs += `    ocrW.WriteLine "              string combo = words[i].Text;"\n`;
+          vbs += `    ocrW.WriteLine "              for (int j = i + 1; j < words.Count; j++) {"\n`;
+          vbs += `    ocrW.WriteLine "                combo += "" "" + words[j].Text;"\n`;
+          vbs += `    ocrW.WriteLine "                if (combo.ToLower().Contains(sl)) {"\n`;
+          vbs += `    ocrW.WriteLine "                  var r1 = words[i].BoundingRect;"\n`;
+          vbs += `    ocrW.WriteLine "                  var r2 = words[j].BoundingRect;"\n`;
+          vbs += `    ocrW.WriteLine "                  int cx2 = (int)((r1.X + r2.X + r2.Width) / 2);"\n`;
+          vbs += `    ocrW.WriteLine "                  int cy2 = (int)(r1.Y + r1.Height / 2);"\n`;
+          vbs += `    ocrW.WriteLine "                  string res2 = cx2 + "","" + cy2;"\n`;
+          vbs += `    ocrW.WriteLine "                  if (outFile != """") File.WriteAllText(outFile, res2);"\n`;
+          vbs += `    ocrW.WriteLine "                  else Console.Write(res2);"\n`;
+          vbs += `    ocrW.WriteLine "                  found = true; break;"\n`;
+          vbs += `    ocrW.WriteLine "                }"\n`;
+          vbs += `    ocrW.WriteLine "              }"\n`;
+          vbs += `    ocrW.WriteLine "              if (found) break;"\n`;
+          vbs += `    ocrW.WriteLine "            }"\n`;
+          vbs += `    ocrW.WriteLine "            if (found) break;"\n`;
+          vbs += `    ocrW.WriteLine "          }"\n`;
+          vbs += `    ocrW.WriteLine "          if (!found) {"\n`;
+          vbs += `    ocrW.WriteLine "            if (outFile != """") File.WriteAllText(outFile, ""NOT_FOUND"");"\n`;
+          vbs += `    ocrW.WriteLine "            else Console.Write(""NOT_FOUND"");"\n`;
+          vbs += `    ocrW.WriteLine "          }"\n`;
+          vbs += `    ocrW.WriteLine "        }"\n`;
+          vbs += `    ocrW.WriteLine "      }"\n`;
+          vbs += `    ocrW.WriteLine "    } catch (Exception ex) {"\n`;
+          vbs += `    ocrW.WriteLine "      string ef = a.Length > 2 ? a[2] : """";"\n`;
+          vbs += `    ocrW.WriteLine "      if (ef != """") File.WriteAllText(ef, ""ERROR:"" + ex.Message);"\n`;
+          vbs += `    ocrW.WriteLine "      else Console.Write(""ERROR:"" + ex.Message);"\n`;
+          vbs += `    ocrW.WriteLine "    }"\n`;
+          vbs += `    ocrW.WriteLine "  }"\n`;
+          vbs += `    ocrW.WriteLine "}"\n`;
+          vbs += `    ocrW.Close\n`;
+          vbs += `    WshShell.Run """" & ocrCsc & """ /nologo /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:""" & ocrRuntimeDll & """ /r:""" & ocrWinMd & "\\Windows.Foundation.winmd"" /r:""" & ocrWinMd & "\\Windows.Graphics.winmd"" /r:""" & ocrWinMd & "\\Windows.Media.winmd"" /r:""" & ocrWinMd & "\\Windows.Storage.winmd"" /out:""" & ocrExe & """ """ & ocrCsFile & """", 0, True\n`;
+          vbs += `    If Not clickFso.FileExists(ocrExe) Then\n`;
+          vbs += `      MsgBox "Falha ao compilar OCR helper. Verifique se o Windows 10+ esta instalado.", 48, "Aviso"\n`;
+          vbs += `    End If\n`;
+          vbs += `    clickFso.DeleteFile ocrCsFile\n`;
           vbs += `  End If\n`;
           vbs += `End If\n`;
         }
@@ -1314,56 +1433,17 @@
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           } else if (step.type === 'if_text') {
             const searchText = (step.value || '').replace(/"/g, '""');
-            const psOcr = [
-              "$ErrorActionPreference = 'Stop'",
-              "try {",
-              "  Add-Type -AssemblyName System.Drawing",
-              "  Add-Type -AssemblyName System.Windows.Forms",
-              "  Add-Type -AssemblyName System.Runtime.WindowsRuntime",
-              "  $null = [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime]",
-              "  $null = [Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]",
-              "  $null = [Windows.Storage.Streams.RandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]",
-              "  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds",
-              "  $bmp = New-Object System.Drawing.Bitmap($bounds.Width,$bounds.Height)",
-              "  $g = [System.Drawing.Graphics]::FromImage($bmp)",
-              "  $g.CopyFromScreen($bounds.Location,[System.Drawing.Point]::Empty,$bounds.Size)",
-              "  $g.Dispose()",
-              "  $tmpImg = [System.IO.Path]::GetTempFileName() + '.bmp'",
-              "  $bmp.Save($tmpImg,[System.Drawing.Imaging.ImageFormat]::Bmp)",
-              "  $bmp.Dispose()",
-              "  $file = [Windows.Storage.StorageFile]::GetFileFromPathAsync($tmpImg)",
-              "  while ($file.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $stream = $file.GetResults().OpenAsync([Windows.Storage.FileAccessMode]::Read)",
-              "  while ($stream.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $decoder = [Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream.GetResults())",
-              "  while ($decoder.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $softBmp = $decoder.GetResults().GetSoftwareBitmapAsync()",
-              "  while ($softBmp.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()",
-              "  $ocrResult = $engine.RecognizeAsync($softBmp.GetResults())",
-              "  while ($ocrResult.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  Write-Output $ocrResult.GetResults().Text",
-              "  Remove-Item $tmpImg -ErrorAction SilentlyContinue",
-              "} catch {",
-              "  Write-Output ''",
-              "}"
-            ].join("\r\n");
-            let utf16Ocr = '';
-            for (let ci = 0; ci < psOcr.length; ci++) {
-              const ch = psOcr.charCodeAt(ci);
-              utf16Ocr += String.fromCharCode(ch & 0xFF) + String.fromCharCode((ch >> 8) & 0xFF);
-            }
-            const psOcrEncoded = btoa(utf16Ocr);
             vbs += `${indent}' ${step.description || 'Se texto na tela'}: "${step.value}"\n`;
-            vbs += `${indent}Set ocrFso = CreateObject("Scripting.FileSystemObject")\n`;
-            vbs += `${indent}ocrOutFile = ocrFso.GetSpecialFolder(2) & "\\ocr_rpa_out.txt"\n`;
-            vbs += `${indent}WshShell.Run "cmd /c powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${psOcrEncoded} > """ & ocrOutFile & """", 0, True\n`;
+            vbs += `${indent}ocrOutFile = clickFso.GetSpecialFolder(2) & "\\ocr_rpa_out.txt"\n`;
+            vbs += `${indent}If clickFso.FileExists(ocrExe) Then\n`;
+            vbs += `${indent}  WshShell.Run """" & ocrExe & """ fulltext """" """ & ocrOutFile & """", 0, True\n`;
+            vbs += `${indent}End If\n`;
             vbs += `${indent}ocrText = ""\n`;
-            vbs += `${indent}If ocrFso.FileExists(ocrOutFile) Then\n`;
-            vbs += `${indent}  Set ocrF = ocrFso.OpenTextFile(ocrOutFile, 1)\n`;
-            vbs += `${indent}  If Not ocrF.AtEndOfStream Then ocrText = LCase(ocrF.ReadAll())\n`;
-            vbs += `${indent}  ocrF.Close\n`;
-            vbs += `${indent}  ocrFso.DeleteFile ocrOutFile\n`;
+            vbs += `${indent}If clickFso.FileExists(ocrOutFile) Then\n`;
+            vbs += `${indent}  Set ocrF2 = clickFso.OpenTextFile(ocrOutFile, 1)\n`;
+            vbs += `${indent}  If Not ocrF2.AtEndOfStream Then ocrText = LCase(ocrF2.ReadAll())\n`;
+            vbs += `${indent}  ocrF2.Close\n`;
+            vbs += `${indent}  clickFso.DeleteFile ocrOutFile\n`;
             vbs += `${indent}End If\n`;
             vbs += `${indent}If InStr(ocrText, LCase("${searchText}")) > 0 Then\n`;
             condDepth++;
@@ -1385,76 +1465,11 @@
             const ctOffX = parseInt(step.offsetX) || 0;
             const ctOffY = parseInt(step.offsetY) || 0;
             const ctClickType = step.clickType || 'single';
-            const psClickText = [
-              "$ErrorActionPreference = 'Stop'",
-              "try {",
-              "  Add-Type -AssemblyName System.Drawing",
-              "  Add-Type -AssemblyName System.Windows.Forms",
-              "  Add-Type -AssemblyName System.Runtime.WindowsRuntime",
-              "  $null = [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime]",
-              "  $null = [Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]",
-              "  $null = [Windows.Storage.Streams.RandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]",
-              "  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds",
-              "  $bmp = New-Object System.Drawing.Bitmap($bounds.Width,$bounds.Height)",
-              "  $g = [System.Drawing.Graphics]::FromImage($bmp)",
-              "  $g.CopyFromScreen($bounds.Location,[System.Drawing.Point]::Empty,$bounds.Size)",
-              "  $g.Dispose()",
-              "  $tmpImg = [System.IO.Path]::GetTempFileName() + '.bmp'",
-              "  $bmp.Save($tmpImg,[System.Drawing.Imaging.ImageFormat]::Bmp)",
-              "  $bmp.Dispose()",
-              "  $file = [Windows.Storage.StorageFile]::GetFileFromPathAsync($tmpImg)",
-              "  while ($file.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $stream = $file.GetResults().OpenAsync([Windows.Storage.FileAccessMode]::Read)",
-              "  while ($stream.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $decoder = [Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream.GetResults())",
-              "  while ($decoder.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $softBmp = $decoder.GetResults().GetSoftwareBitmapAsync()",
-              "  while ($softBmp.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()",
-              "  $ocrResult = $engine.RecognizeAsync($softBmp.GetResults())",
-              "  while ($ocrResult.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
-              "  $result = $ocrResult.GetResults()",
-              "  $searchLower = '" + ctSearchText.replace(/'/g, "''") + "'.ToLower()",
-              "  $found = $false",
-              "  foreach ($line in $result.Lines) {",
-              "    $lineText = $line.Text.ToLower()",
-              "    if ($lineText.Contains($searchLower)) {",
-              "      foreach ($word in $line.Words) {",
-              "        if ($word.Text.ToLower().Contains($searchLower)) {",
-              "          $r = $word.BoundingRect",
-              "          $cx = [int]($r.X + $r.Width / 2)",
-              "          $cy = [int]($r.Y + $r.Height / 2)",
-              "          Write-Output ('' + $cx + ',' + $cy)",
-              "          $found = $true",
-              "          break",
-              "        }",
-              "      }",
-              "      if (-not $found) {",
-              "        $r = $line.Words[0].BoundingRect",
-              "        $rLast = $line.Words[$line.Words.Count - 1].BoundingRect",
-              "        $cx = [int]($r.X + ($rLast.X + $rLast.Width - $r.X) / 2)",
-              "        $cy = [int]($r.Y + $r.Height / 2)",
-              "        Write-Output ('' + $cx + ',' + $cy)",
-              "        $found = $true",
-              "      }",
-              "      break",
-              "    }",
-              "  }",
-              "  if (-not $found) { Write-Output 'NOT_FOUND' }",
-              "  Remove-Item $tmpImg -ErrorAction SilentlyContinue",
-              "} catch {",
-              "  Write-Output 'ERROR'",
-              "}"
-            ].join("\r\n");
-            let utf16CT = '';
-            for (let ci = 0; ci < psClickText.length; ci++) {
-              const ch = psClickText.charCodeAt(ci);
-              utf16CT += String.fromCharCode(ch & 0xFF) + String.fromCharCode((ch >> 8) & 0xFF);
-            }
-            const psClickTextEncoded = btoa(utf16CT);
             vbs += `${indent}' ${step.description || 'Clicar no texto'}: "${step.value}"\n`;
             vbs += `${indent}ctOutFile = clickFso.GetSpecialFolder(2) & "\\click_text_rpa_out.txt"\n`;
-            vbs += `${indent}WshShell.Run "cmd /c powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${psClickTextEncoded} > """ & ctOutFile & """", 0, True\n`;
+            vbs += `${indent}If clickFso.FileExists(ocrExe) Then\n`;
+            vbs += `${indent}  WshShell.Run """" & ocrExe & """ find ""${ctSearchText}"" """ & ctOutFile & """", 0, True\n`;
+            vbs += `${indent}End If\n`;
             vbs += `${indent}ctCoords = ""\n`;
             vbs += `${indent}If clickFso.FileExists(ctOutFile) Then\n`;
             vbs += `${indent}  Set ctF = clickFso.OpenTextFile(ctOutFile, 1)\n`;
@@ -1462,7 +1477,7 @@
             vbs += `${indent}  ctF.Close\n`;
             vbs += `${indent}  clickFso.DeleteFile ctOutFile\n`;
             vbs += `${indent}End If\n`;
-            vbs += `${indent}If InStr(ctCoords, ",") > 0 And ctCoords <> "NOT_FOUND" And ctCoords <> "ERROR" Then\n`;
+            vbs += `${indent}If InStr(ctCoords, ",") > 0 And Left(ctCoords, 5) <> "ERROR" And ctCoords <> "NOT_FOUND" Then\n`;
             vbs += `${indent}  ctParts = Split(ctCoords, ",")\n`;
             vbs += `${indent}  ctX = CInt(ctParts(0)) + (${ctOffX})\n`;
             vbs += `${indent}  ctY = CInt(ctParts(1)) + (${ctOffY})\n`;
