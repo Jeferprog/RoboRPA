@@ -965,6 +965,18 @@
         this.runVariables[id] = value;
       },
 
+      // WScript lê VBS sem BOM como ANSI; UTF-16LE com BOM preserva acentos
+      vbsBlob(text) {
+        const bytes = new Uint8Array(2 + text.length * 2);
+        bytes[0] = 0xFF; bytes[1] = 0xFE;
+        for (let i = 0; i < text.length; i++) {
+          const c = text.charCodeAt(i);
+          bytes[2 + i * 2] = c & 0xFF;
+          bytes[3 + i * 2] = c >> 8;
+        }
+        return new Blob([bytes], { type: 'text/vbs' });
+      },
+
       // Baixar VBS
       downloadVBS(id) {
         const script = this.scripts.find(s => s.id === id);
@@ -1060,7 +1072,7 @@
         if (hasOcr) {
           vbs += `\n' --- Helper de OCR (compilado via csc.exe com WinRT) ---\n`;
           vbs += `Dim ocrExe, ocrCsFile, ocrCsc, ocrOutFile, ocrText, ocrF2\n`;
-          vbs += `ocrExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr.exe"\n`;
+          vbs += `ocrExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr3.exe"\n`;
           if (!hasClick) vbs += `Set clickFso = CreateObject("Scripting.FileSystemObject")\n`;
           vbs += `If Not clickFso.FileExists(ocrExe) Then\n`;
           vbs += `  ocrCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"\n`;
@@ -1070,7 +1082,7 @@
           vbs += `  If Not clickFso.FileExists(ocrCsc) Then\n`;
           vbs += `    MsgBox "csc.exe nao encontrado. OCR nao funcionara.", 48, "Aviso"\n`;
           vbs += `  Else\n`;
-          vbs += `    ocrCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr.cs"\n`;
+          vbs += `    ocrCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr3.cs"\n`;
           vbs += `    Dim ocrWinMd, ocrRuntimeDll, ocrNetDir, ocrExtraRefs, ocrRefName, ocrRefPath\n`;
           vbs += `    ocrNetDir = clickFso.GetParentFolderName(ocrCsc)\n`;
           vbs += `    ocrWinMd = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\System32\\WinMetadata"\n`;
@@ -1081,92 +1093,206 @@
           vbs += `      If ocrRefPath <> "" Then ocrExtraRefs = ocrExtraRefs & " /r:""" & ocrRefPath & """"\n`;
           vbs += `    Next\n`;
           vbs += `    Set ocrW = clickFso.CreateTextFile(ocrCsFile, True)\n`;
-          vbs += `    ocrW.WriteLine "using System;"\n`;
-          vbs += `    ocrW.WriteLine "using System.IO;"\n`;
-          vbs += `    ocrW.WriteLine "using System.Drawing;"\n`;
-          vbs += `    ocrW.WriteLine "using System.Drawing.Imaging;"\n`;
-          vbs += `    ocrW.WriteLine "using System.Windows.Forms;"\n`;
-          vbs += `    ocrW.WriteLine "using Windows.Graphics.Imaging;"\n`;
-          vbs += `    ocrW.WriteLine "using Windows.Media.Ocr;"\n`;
-          vbs += `    ocrW.WriteLine "using Windows.Storage;"\n`;
-          vbs += `    ocrW.WriteLine "class RoboOcr {"\n`;
-          vbs += `    ocrW.WriteLine "  static T Await<T>(Windows.Foundation.IAsyncOperation<T> op) {"\n`;
-          vbs += `    ocrW.WriteLine "    while (op.Status == Windows.Foundation.AsyncStatus.Started) System.Threading.Thread.Sleep(30);"\n`;
-          vbs += `    ocrW.WriteLine "    if (op.Status == Windows.Foundation.AsyncStatus.Error) throw op.ErrorCode;"\n`;
-          vbs += `    ocrW.WriteLine "    return op.GetResults();"\n`;
-          vbs += `    ocrW.WriteLine "  }"\n`;
-          vbs += `    ocrW.WriteLine "  static void Main(string[] a) {"\n`;
-          vbs += `    ocrW.WriteLine "    try {"\n`;
-          vbs += `    ocrW.WriteLine "      string mode = a.Length > 0 ? a[0] : ""fulltext"";"\n`;
-          vbs += `    ocrW.WriteLine "      string searchText = a.Length > 1 ? a[1] : """";"\n`;
-          vbs += `    ocrW.WriteLine "      string outFile = a.Length > 2 ? a[2] : """";"\n`;
-          vbs += `    ocrW.WriteLine "      var bounds = Screen.PrimaryScreen.Bounds;"\n`;
-          vbs += `    ocrW.WriteLine "      using (var bmp = new Bitmap(bounds.Width, bounds.Height)) {"\n`;
-          vbs += `    ocrW.WriteLine "        using (var g = Graphics.FromImage(bmp)) {"\n`;
-          vbs += `    ocrW.WriteLine "          g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);"\n`;
-          vbs += `    ocrW.WriteLine "        }"\n`;
-          vbs += `    ocrW.WriteLine "        string tmp = Path.GetTempFileName() + "".bmp"";"\n`;
-          vbs += `    ocrW.WriteLine "        bmp.Save(tmp, ImageFormat.Bmp);"\n`;
-          vbs += `    ocrW.WriteLine "        var sf = Await(StorageFile.GetFileFromPathAsync(tmp));"\n`;
-          vbs += `    ocrW.WriteLine "        var stream = Await(sf.OpenAsync(FileAccessMode.Read));"\n`;
-          vbs += `    ocrW.WriteLine "        var decoder = Await(BitmapDecoder.CreateAsync(stream));"\n`;
-          vbs += `    ocrW.WriteLine "        var sbmp = Await(decoder.GetSoftwareBitmapAsync());"\n`;
-          vbs += `    ocrW.WriteLine "        var engine = OcrEngine.TryCreateFromUserProfileLanguages();"\n`;
-          vbs += `    ocrW.WriteLine "        var result = Await(engine.RecognizeAsync(sbmp));"\n`;
-          vbs += `    ocrW.WriteLine "        stream.Dispose();"\n`;
-          vbs += `    ocrW.WriteLine "        try { File.Delete(tmp); } catch {}"\n`;
-          vbs += `    ocrW.WriteLine "        if (mode == ""fulltext"") {"\n`;
-          vbs += `    ocrW.WriteLine "          string txt = result.Text ?? """";"\n`;
-          vbs += `    ocrW.WriteLine "          if (outFile != """") File.WriteAllText(outFile, txt);"\n`;
-          vbs += `    ocrW.WriteLine "          else Console.Write(txt);"\n`;
-          vbs += `    ocrW.WriteLine "        } else if (mode == ""find"") {"\n`;
-          vbs += `    ocrW.WriteLine "          string sl = searchText.ToLower();"\n`;
-          vbs += `    ocrW.WriteLine "          bool found = false;"\n`;
-          vbs += `    ocrW.WriteLine "          foreach (var line in result.Lines) {"\n`;
-          vbs += `    ocrW.WriteLine "            string lt = line.Text.ToLower();"\n`;
-          vbs += `    ocrW.WriteLine "            if (!lt.Contains(sl)) continue;"\n`;
-          vbs += `    ocrW.WriteLine "            var words = line.Words;"\n`;
-          vbs += `    ocrW.WriteLine "            for (int i = 0; i < words.Count; i++) {"\n`;
-          vbs += `    ocrW.WriteLine "              if (words[i].Text.ToLower().Contains(sl)) {"\n`;
-          vbs += `    ocrW.WriteLine "                var r = words[i].BoundingRect;"\n`;
-          vbs += `    ocrW.WriteLine "                int cx = (int)(r.X + r.Width / 2);"\n`;
-          vbs += `    ocrW.WriteLine "                int cy = (int)(r.Y + r.Height / 2);"\n`;
-          vbs += `    ocrW.WriteLine "                string res = cx + "","" + cy;"\n`;
-          vbs += `    ocrW.WriteLine "                if (outFile != """") File.WriteAllText(outFile, res);"\n`;
-          vbs += `    ocrW.WriteLine "                else Console.Write(res);"\n`;
-          vbs += `    ocrW.WriteLine "                found = true; break;"\n`;
-          vbs += `    ocrW.WriteLine "              }"\n`;
-          vbs += `    ocrW.WriteLine "              string combo = words[i].Text;"\n`;
-          vbs += `    ocrW.WriteLine "              for (int j = i + 1; j < words.Count; j++) {"\n`;
-          vbs += `    ocrW.WriteLine "                combo += "" "" + words[j].Text;"\n`;
-          vbs += `    ocrW.WriteLine "                if (combo.ToLower().Contains(sl)) {"\n`;
-          vbs += `    ocrW.WriteLine "                  var r1 = words[i].BoundingRect;"\n`;
-          vbs += `    ocrW.WriteLine "                  var r2 = words[j].BoundingRect;"\n`;
-          vbs += `    ocrW.WriteLine "                  int cx2 = (int)((r1.X + r2.X + r2.Width) / 2);"\n`;
-          vbs += `    ocrW.WriteLine "                  int cy2 = (int)(r1.Y + r1.Height / 2);"\n`;
-          vbs += `    ocrW.WriteLine "                  string res2 = cx2 + "","" + cy2;"\n`;
-          vbs += `    ocrW.WriteLine "                  if (outFile != """") File.WriteAllText(outFile, res2);"\n`;
-          vbs += `    ocrW.WriteLine "                  else Console.Write(res2);"\n`;
-          vbs += `    ocrW.WriteLine "                  found = true; break;"\n`;
-          vbs += `    ocrW.WriteLine "                }"\n`;
-          vbs += `    ocrW.WriteLine "              }"\n`;
-          vbs += `    ocrW.WriteLine "              if (found) break;"\n`;
-          vbs += `    ocrW.WriteLine "            }"\n`;
-          vbs += `    ocrW.WriteLine "            if (found) break;"\n`;
-          vbs += `    ocrW.WriteLine "          }"\n`;
-          vbs += `    ocrW.WriteLine "          if (!found) {"\n`;
-          vbs += `    ocrW.WriteLine "            if (outFile != """") File.WriteAllText(outFile, ""NOT_FOUND"");"\n`;
-          vbs += `    ocrW.WriteLine "            else Console.Write(""NOT_FOUND"");"\n`;
-          vbs += `    ocrW.WriteLine "          }"\n`;
-          vbs += `    ocrW.WriteLine "        }"\n`;
-          vbs += `    ocrW.WriteLine "      }"\n`;
-          vbs += `    ocrW.WriteLine "    } catch (Exception ex) {"\n`;
-          vbs += `    ocrW.WriteLine "      string ef = a.Length > 2 ? a[2] : """";"\n`;
-          vbs += `    ocrW.WriteLine "      if (ef != """") File.WriteAllText(ef, ""ERROR:"" + ex.Message);"\n`;
-          vbs += `    ocrW.WriteLine "      else Console.Write(""ERROR:"" + ex.Message);"\n`;
-          vbs += `    ocrW.WriteLine "    }"\n`;
-          vbs += `    ocrW.WriteLine "  }"\n`;
-          vbs += `    ocrW.WriteLine "}"\n`;
+          const ocrCsSource = [
+            "using System;",
+            "using System.IO;",
+            "using System.Text;",
+            "using System.Globalization;",
+            "using System.Collections.Generic;",
+            "using System.Drawing;",
+            "using System.Drawing.Drawing2D;",
+            "using System.Drawing.Imaging;",
+            "using System.Runtime.InteropServices;",
+            "using Windows.Graphics.Imaging;",
+            "using Windows.Media.Ocr;",
+            "using Windows.Storage;",
+            "class OWord { public string N; public double X, Y, W, H; }",
+            "class OLine { public string Text; public List<OWord> Words = new List<OWord>(); }",
+            "class RoboOcr {",
+            "  [DllImport(\"user32.dll\")] static extern bool SetProcessDPIAware();",
+            "  [DllImport(\"user32.dll\")] static extern int GetSystemMetrics(int i);",
+            "  static OcrEngine engine;",
+            "  static double scale = 1.0;",
+            "  static T Await<T>(Windows.Foundation.IAsyncOperation<T> op) {",
+            "    while (op.Status == Windows.Foundation.AsyncStatus.Started) System.Threading.Thread.Sleep(30);",
+            "    if (op.Status == Windows.Foundation.AsyncStatus.Error) throw op.ErrorCode;",
+            "    return op.GetResults();",
+            "  }",
+            "  static string Norm(string s) {",
+            "    string d = (s ?? \"\").ToLowerInvariant().Normalize(NormalizationForm.FormD);",
+            "    StringBuilder sb = new StringBuilder();",
+            "    foreach (char c in d) {",
+            "      if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;",
+            "      if (char.IsWhiteSpace(c)) continue;",
+            "      sb.Append(c);",
+            "    }",
+            "    return sb.ToString();",
+            "  }",
+            "  static void Output(string f, string s) {",
+            "    if (f != \"\") File.WriteAllText(f, s, Encoding.Unicode); else Console.Write(s);",
+            "  }",
+            "  static List<OLine> Recognize(Bitmap full, Rectangle src, double up) {",
+            "    int iw = (int)(src.Width * up), ih = (int)(src.Height * up);",
+            "    string tmp = Path.Combine(Path.GetTempPath(), \"roborpa_ocr_\" + Guid.NewGuid().ToString(\"N\") + \".bmp\");",
+            "    using (Bitmap img = new Bitmap(iw, ih)) {",
+            "      using (Graphics g = Graphics.FromImage(img)) {",
+            "        g.InterpolationMode = InterpolationMode.HighQualityBicubic;",
+            "        g.DrawImage(full, new Rectangle(0, 0, iw, ih), src, GraphicsUnit.Pixel);",
+            "      }",
+            "      img.Save(tmp, ImageFormat.Bmp);",
+            "    }",
+            "    StorageFile sf = Await(StorageFile.GetFileFromPathAsync(tmp));",
+            "    var stream = Await(sf.OpenAsync(FileAccessMode.Read));",
+            "    BitmapDecoder dec = Await(BitmapDecoder.CreateAsync(stream));",
+            "    SoftwareBitmap sbmp = Await(dec.GetSoftwareBitmapAsync());",
+            "    OcrResult res = Await(engine.RecognizeAsync(sbmp));",
+            "    stream.Dispose();",
+            "    try { File.Delete(tmp); } catch {}",
+            "    double kx = (double)src.Width / iw, ky = (double)src.Height / ih;",
+            "    List<OLine> lines = new List<OLine>();",
+            "    foreach (OcrLine ol in res.Lines) {",
+            "      OLine ln = new OLine();",
+            "      ln.Text = ol.Text;",
+            "      foreach (OcrWord ow in ol.Words) {",
+            "        var r = ow.BoundingRect;",
+            "        OWord w = new OWord();",
+            "        w.N = Norm(ow.Text);",
+            "        w.X = (src.X + r.X * kx) / scale;",
+            "        w.Y = (src.Y + r.Y * ky) / scale;",
+            "        w.W = r.Width * kx / scale;",
+            "        w.H = r.Height * ky / scale;",
+            "        ln.Words.Add(w);",
+            "      }",
+            "      lines.Add(ln);",
+            "    }",
+            "    return lines;",
+            "  }",
+            "  static List<int> Starts(int total, int tile, int overlap) {",
+            "    List<int> r = new List<int>();",
+            "    if (total <= tile) { r.Add(0); return r; }",
+            "    int n = (int)Math.Ceiling((double)(total - overlap) / (tile - overlap));",
+            "    for (int i = 0; i < n; i++) r.Add((int)Math.Round((double)(total - tile) * i / (n - 1)));",
+            "    return r;",
+            "  }",
+            "  static string Center(OLine ln, int i, int j) {",
+            "    OWord a = ln.Words[i], b = ln.Words[j];",
+            "    int cx = (int)((a.X + b.X + b.W) / 2);",
+            "    int cy = (int)(a.Y + a.H / 2);",
+            "    return cx + \",\" + cy;",
+            "  }",
+            "  static string FindExact(List<OLine> lines, string target) {",
+            "    foreach (OLine ln in lines) {",
+            "      for (int j = 0; j < ln.Words.Count; j++) {",
+            "        string combo = \"\";",
+            "        for (int i = j; i >= 0; i--) {",
+            "          combo = ln.Words[i].N + combo;",
+            "          if (combo.Contains(target)) return Center(ln, i, j);",
+            "        }",
+            "      }",
+            "    }",
+            "    return \"\";",
+            "  }",
+            "  static int ApproxDist(string text, string pat) {",
+            "    int m = pat.Length;",
+            "    int[] prev = new int[m + 1], cur = new int[m + 1];",
+            "    for (int i = 0; i <= m; i++) prev[i] = i;",
+            "    int best = prev[m];",
+            "    foreach (char c in text) {",
+            "      cur[0] = 0;",
+            "      for (int i = 1; i <= m; i++) {",
+            "        int cost = pat[i - 1] == c ? 0 : 1;",
+            "        cur[i] = Math.Min(Math.Min(prev[i] + 1, cur[i - 1] + 1), prev[i - 1] + cost);",
+            "      }",
+            "      if (cur[m] < best) best = cur[m];",
+            "      int[] t = prev; prev = cur; cur = t;",
+            "    }",
+            "    return best;",
+            "  }",
+            "  static string FindFuzzy(List<OLine> lines, string target, out int bestD) {",
+            "    bestD = int.MaxValue;",
+            "    int bestSpan = int.MaxValue;",
+            "    string best = \"\";",
+            "    foreach (OLine ln in lines) {",
+            "      for (int i = 0; i < ln.Words.Count; i++) {",
+            "        string combo = \"\";",
+            "        for (int j = i; j < ln.Words.Count && j < i + 6; j++) {",
+            "          combo += ln.Words[j].N;",
+            "          int d = ApproxDist(combo, target);",
+            "          if (d < bestD || (d == bestD && j - i < bestSpan)) { bestD = d; bestSpan = j - i; best = Center(ln, i, j); }",
+            "        }",
+            "      }",
+            "    }",
+            "    return best;",
+            "  }",
+            "  static void AppendDump(StringBuilder sb, string title, List<OLine> lines) {",
+            "    sb.AppendLine(\"\");",
+            "    sb.AppendLine(\"=== \" + title + \" ===\");",
+            "    foreach (OLine ln in lines) {",
+            "      if (ln.Words.Count > 0) sb.AppendLine(\"(\" + (int)ln.Words[0].X + \",\" + (int)ln.Words[0].Y + \") \" + ln.Text);",
+            "    }",
+            "  }",
+            "  static void Main(string[] a) {",
+            "    string mode = a.Length > 0 ? a[0] : \"fulltext\";",
+            "    string search = a.Length > 1 ? a[1] : \"\";",
+            "    string outFile = a.Length > 2 ? a[2] : \"\";",
+            "    try {",
+            "      int lw = GetSystemMetrics(0);",
+            "      SetProcessDPIAware();",
+            "      int pw = GetSystemMetrics(0), ph = GetSystemMetrics(1);",
+            "      scale = lw > 0 ? (double)pw / lw : 1.0;",
+            "      engine = OcrEngine.TryCreateFromUserProfileLanguages();",
+            "      if (engine == null) throw new Exception(\"Nenhum idioma de OCR instalado no Windows\");",
+            "      double maxDim = OcrEngine.MaxImageDimension;",
+            "      string target = Norm(search);",
+            "      StringBuilder dump = new StringBuilder();",
+            "      string hit = \"\", how = \"\";",
+            "      using (Bitmap full = new Bitmap(pw, ph)) {",
+            "        using (Graphics g = Graphics.FromImage(full)) g.CopyFromScreen(0, 0, 0, 0, new Size(pw, ph));",
+            "        List<OLine> p1 = Recognize(full, new Rectangle(0, 0, pw, ph), Math.Min(1.0, maxDim / Math.Max(pw, ph)));",
+            "        if (mode == \"fulltext\") {",
+            "          StringBuilder t = new StringBuilder();",
+            "          foreach (OLine ln in p1) t.AppendLine(ln.Text);",
+            "          Output(outFile, t.ToString());",
+            "          return;",
+            "        }",
+            "        AppendDump(dump, \"Leitura 1 (tela inteira)\", p1);",
+            "        if (target != \"\") hit = FindExact(p1, target);",
+            "        if (hit != \"\") how = \"exato, leitura 1\";",
+            "        List<OLine> all = new List<OLine>(p1);",
+            "        if (hit == \"\" && target != \"\") {",
+            "          int tile = (int)(maxDim / 2);",
+            "          List<OLine> p2 = new List<OLine>();",
+            "          foreach (int x in Starts(pw, tile, 200)) {",
+            "            foreach (int y in Starts(ph, tile, 200)) {",
+            "              p2.AddRange(Recognize(full, new Rectangle(x, y, Math.Min(tile, pw), Math.Min(tile, ph)), 2.0));",
+            "            }",
+            "          }",
+            "          AppendDump(dump, \"Leitura 2 (ampliada 2x)\", p2);",
+            "          hit = FindExact(p2, target);",
+            "          if (hit != \"\") how = \"exato, leitura 2\";",
+            "          all.AddRange(p2);",
+            "        }",
+            "        if (hit == \"\" && target != \"\") {",
+            "          int d;",
+            "          string fz = FindFuzzy(all, target, out d);",
+            "          int tol = Math.Max(1, target.Length / 4);",
+            "          if (fz != \"\" && d <= tol) { hit = fz; how = \"aproximado, \" + d + \" letra(s) diferente(s)\"; }",
+            "        }",
+            "      }",
+            "      if (mode == \"dump\") {",
+            "        string head = \"Resultado: \" + (hit == \"\" ? \"NAO ENCONTRADO\" : \"ENCONTRADO em \" + hit + \" (\" + how + \")\") + Environment.NewLine",
+            "          + \"Tela: \" + pw + \"x\" + ph + \" | escala Windows: \" + Math.Round(scale * 100) + \"% | busca: [\" + search + \"]\" + Environment.NewLine;",
+            "        Output(outFile, head + dump.ToString());",
+            "      } else {",
+            "        Output(outFile, hit == \"\" ? \"NOT_FOUND\" : hit);",
+            "      }",
+            "    } catch (Exception ex) {",
+            "      Output(outFile, \"ERROR:\" + ex.Message);",
+            "    }",
+            "  }",
+            "}"
+          ];
+          for (const csLine of ocrCsSource) vbs += '    ocrW.WriteLine "' + csLine.replace(/"/g, '""') + '"\n';
           vbs += `    ocrW.Close\n`;
           vbs += `    Dim ocrBat, ocrLog, ocrBatW, ocrLogF, ocrLogTxt\n`;
           vbs += `    ocrBat = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr_build.bat"\n`;
@@ -1475,16 +1601,16 @@
             vbs += `${indent}' ${step.description || 'Se texto na tela'}: "${step.value}"\n`;
             vbs += `${indent}ocrOutFile = clickFso.GetSpecialFolder(2) & "\\ocr_rpa_out.txt"\n`;
             vbs += `${indent}If clickFso.FileExists(ocrExe) Then\n`;
-            vbs += `${indent}  WshShell.Run """" & ocrExe & """ fulltext """" """ & ocrOutFile & """", 0, True\n`;
+            vbs += `${indent}  WshShell.Run """" & ocrExe & """ find ""${searchText}"" """ & ocrOutFile & """", 0, True\n`;
             vbs += `${indent}End If\n`;
             vbs += `${indent}ocrText = ""\n`;
             vbs += `${indent}If clickFso.FileExists(ocrOutFile) Then\n`;
-            vbs += `${indent}  Set ocrF2 = clickFso.OpenTextFile(ocrOutFile, 1)\n`;
-            vbs += `${indent}  If Not ocrF2.AtEndOfStream Then ocrText = LCase(ocrF2.ReadAll())\n`;
+            vbs += `${indent}  Set ocrF2 = clickFso.OpenTextFile(ocrOutFile, 1, False, -1)\n`;
+            vbs += `${indent}  If Not ocrF2.AtEndOfStream Then ocrText = Trim(ocrF2.ReadAll())\n`;
             vbs += `${indent}  ocrF2.Close\n`;
             vbs += `${indent}  clickFso.DeleteFile ocrOutFile\n`;
             vbs += `${indent}End If\n`;
-            vbs += `${indent}If InStr(ocrText, LCase("${searchText}")) > 0 Then\n`;
+            vbs += `${indent}If InStr(ocrText, ",") > 0 And Left(ocrText, 5) <> "ERROR" Then\n`;
             condDepth++;
           } else if (step.type === 'else_block') {
             vbs += `${indent}Else ' ${step.description || 'Senão'}\n`;
@@ -1511,7 +1637,7 @@
             vbs += `${indent}End If\n`;
             vbs += `${indent}ctCoords = ""\n`;
             vbs += `${indent}If clickFso.FileExists(ctOutFile) Then\n`;
-            vbs += `${indent}  Set ctF = clickFso.OpenTextFile(ctOutFile, 1)\n`;
+            vbs += `${indent}  Set ctF = clickFso.OpenTextFile(ctOutFile, 1, False, -1)\n`;
             vbs += `${indent}  If Not ctF.AtEndOfStream Then ctCoords = Trim(Replace(Replace(ctF.ReadAll(), vbCr, ""), vbLf, ""))\n`;
             vbs += `${indent}  ctF.Close\n`;
             vbs += `${indent}  clickFso.DeleteFile ctOutFile\n`;
@@ -1577,7 +1703,7 @@
           vbs += `\nMsgBox "Robô finalizado com sucesso!", 64, "Aviso"`;
         }
 
-        const blob = new Blob([vbs], { type: 'text/vbs;charset=windows-1252' });
+        const blob = this.vbsBlob(vbs);
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -1671,7 +1797,7 @@
         vbs += `Loop\n\n`;
         vbs += `WshShell.Popup "Anti-ocioso finalizado. O computador volta ao normal.", 6, "Anti-ocioso - Cresol RPA", 64\n`;
 
-        const blob = new Blob([vbs], { type: 'text/vbs;charset=windows-1252' });
+        const blob = this.vbsBlob(vbs);
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
