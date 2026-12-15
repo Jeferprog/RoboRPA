@@ -22,11 +22,21 @@ If Not clickFso.FileExists(ocrCsc) Then
 End If
 
 ocrCsFile = tempDir & "\roborpa_ocr.cs"
-Dim ocrWinMd, ocrRuntimeDll, ocrFacadesDir, ocrNetDir
+Dim ocrWinMd, ocrRuntimeDll, ocrNetDir, ocrExtraRefs, ocrRefName, ocrRefPath, ocrRefsInfo
 ocrNetDir = clickFso.GetParentFolderName(ocrCsc)
 ocrWinMd = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\System32\WinMetadata"
 ocrRuntimeDll = ocrNetDir & "\System.Runtime.WindowsRuntime.dll"
-ocrFacadesDir = ocrNetDir & "\Facades"
+ocrExtraRefs = ""
+ocrRefsInfo = ""
+For Each ocrRefName In Array("System.Runtime", "System.Threading.Tasks", "System.Runtime.InteropServices.WindowsRuntime")
+  ocrRefPath = RoboFindRef(ocrRefName)
+  If ocrRefPath <> "" Then
+    ocrExtraRefs = ocrExtraRefs & " /r:""" & ocrRefPath & """"
+    ocrRefsInfo = ocrRefsInfo & vbCrLf & "  OK: " & ocrRefPath
+  Else
+    ocrRefsInfo = ocrRefsInfo & vbCrLf & "  NAO ENCONTRADO: " & ocrRefName & ".dll"
+  End If
+Next
 
 ' Verificar se arquivos de referencia existem
 Dim missing
@@ -36,13 +46,11 @@ If Not clickFso.FileExists(ocrWinMd & "\Windows.Foundation.winmd") Then missing 
 If Not clickFso.FileExists(ocrWinMd & "\Windows.Graphics.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Graphics.winmd"
 If Not clickFso.FileExists(ocrWinMd & "\Windows.Media.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Media.winmd"
 If Not clickFso.FileExists(ocrWinMd & "\Windows.Storage.winmd") Then missing = missing & vbCrLf & "  " & ocrWinMd & "\Windows.Storage.winmd"
-If Not clickFso.FolderExists(ocrFacadesDir) Then missing = missing & vbCrLf & "  " & ocrFacadesDir & " (pasta)"
-If Not clickFso.FileExists(ocrFacadesDir & "\System.Runtime.dll") Then missing = missing & vbCrLf & "  " & ocrFacadesDir & "\System.Runtime.dll"
 
 If missing <> "" Then
-  MsgBox "Arquivos de referencia NAO encontrados:" & missing, 48, "Aviso"
+  MsgBox "Arquivos de referencia NAO encontrados:" & missing & vbCrLf & vbCrLf & "Facades:" & ocrRefsInfo, 48, "Aviso"
 Else
-  MsgBox "Todos os arquivos de referencia encontrados OK." & vbCrLf & vbCrLf & "csc.exe: " & ocrCsc, 64, "Info"
+  MsgBox "Referencias WinRT OK." & vbCrLf & vbCrLf & "Facades:" & ocrRefsInfo, 64, "Info"
 End If
 
 ' Escrever codigo C#
@@ -141,7 +149,7 @@ batFile = tempDir & "\roborpa_compile.bat"
 compileOut = tempDir & "\ocr_compile_log.txt"
 Set batW = clickFso.CreateTextFile(batFile, True)
 batW.WriteLine "@echo off"
-batW.WriteLine """" & ocrCsc & """ /nologo /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:""" & ocrRuntimeDll & """ /r:""" & ocrFacadesDir & "\System.Runtime.dll"" /r:""" & ocrWinMd & "\Windows.Foundation.winmd"" /r:""" & ocrWinMd & "\Windows.Graphics.winmd"" /r:""" & ocrWinMd & "\Windows.Media.winmd"" /r:""" & ocrWinMd & "\Windows.Storage.winmd"" /out:""" & ocrExe & """ """ & ocrCsFile & """ > """ & compileOut & """ 2>&1"
+batW.WriteLine """" & ocrCsc & """ /nologo /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:""" & ocrRuntimeDll & """ " & ocrExtraRefs & " /r:""" & ocrWinMd & "\Windows.Foundation.winmd"" /r:""" & ocrWinMd & "\Windows.Graphics.winmd"" /r:""" & ocrWinMd & "\Windows.Media.winmd"" /r:""" & ocrWinMd & "\Windows.Storage.winmd"" /out:""" & ocrExe & """ """ & ocrCsFile & """ > """ & compileOut & """ 2>&1"
 batW.Close
 
 WshShell.Run """" & batFile & """", 0, True
@@ -185,3 +193,26 @@ If Len(ocrResult2) > 500 Then ocrResult2 = Left(ocrResult2, 500) & "..."
 MsgBox "Texto detectado na tela:" & vbCrLf & vbCrLf & ocrResult2, 64, "Resultado OCR"
 
 MsgBox "Teste concluido!", 64, "Fim"
+
+Function RoboFindRef(nm)
+  Dim fso, sr, pf, gacDir, sf, v, p
+  Set fso = CreateObject("Scripting.FileSystemObject")
+  RoboFindRef = ""
+  sr = WshShell.ExpandEnvironmentStrings("%SystemRoot%")
+  gacDir = sr & "\Microsoft.NET\assembly\GAC_MSIL\" & nm
+  If fso.FolderExists(gacDir) Then
+    For Each sf In fso.GetFolder(gacDir).SubFolders
+      If fso.FileExists(sf.Path & "\" & nm & ".dll") Then
+        RoboFindRef = sf.Path & "\" & nm & ".dll"
+        Exit Function
+      End If
+    Next
+  End If
+  p = clickFso.GetParentFolderName(ocrCsc) & "\Facades\" & nm & ".dll"
+  If fso.FileExists(p) Then RoboFindRef = p : Exit Function
+  pf = WshShell.ExpandEnvironmentStrings("%ProgramFiles(x86)%")
+  For Each v In Array("v4.8.1", "v4.8", "v4.7.2", "v4.7.1", "v4.7", "v4.6.2", "v4.6.1", "v4.6", "v4.5.2", "v4.5.1", "v4.5")
+    p = pf & "\Reference Assemblies\Microsoft\Framework\.NETFramework\" & v & "\Facades\" & nm & ".dll"
+    If fso.FileExists(p) Then RoboFindRef = p : Exit Function
+  Next
+End Function
