@@ -611,10 +611,11 @@
       // Funções de Passos
       addStep(type) {
         // Adiciona o novo passo na posição selecionada pelo usuário
-        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', if_text:'', else_block:'', endif:'' };
+        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', click_text:'', if_text:'', else_block:'', endif:'' };
         const step = { id: this.generateId(), type, value: defaults[type] || '', description:'' };
         if (type === 'combo') { step.ctrl = false; step.alt = true; step.shift = false; }
         if (type === 'click') { step.clickX = '500'; step.clickY = '300'; step.clickType = 'single'; }
+        if (type === 'click_text') { step.offsetX = '200'; step.offsetY = '0'; step.clickType = 'single'; }
         if (type === 'if_text') { step.description = 'Se texto na tela'; }
         if (type === 'else_block') { step.description = 'Senão'; }
         if (type === 'endif') { step.description = 'Fim Se'; }
@@ -714,6 +715,7 @@
           anchor: { icon: '📍', label: 'Âncora', color: '#fff7ed', border: '#fed7aa' },
           totp: { icon: '🔐', label: 'TOTP', color: '#fdf2f8', border: '#f9a8d4' },
           click: { icon: '🖱️', label: 'Clique', color: '#fdf4ff', border: '#e879f9' },
+          click_text: { icon: '🔎', label: 'Clicar Texto', color: '#fdf4ff', border: '#c084fc' },
           if_text: { icon: '🔍', label: 'Se texto', color: '#eff6ff', border: '#93c5fd' },
           else_block: { icon: '↪️', label: 'Senão', color: '#eff6ff', border: '#93c5fd' },
           endif: { icon: '🏁', label: 'Fim Se', color: '#eff6ff', border: '#93c5fd' }
@@ -733,6 +735,7 @@
           case 'anchor': return 'Ctrl+L → ' + (step.value || 0) + ' Tab(s)';
           case 'totp': return 'Código TOTP';
           case 'click': return 'Clique em (' + (step.clickX || 0) + ', ' + (step.clickY || 0) + ')';
+          case 'click_text': return 'Clicar em "' + (step.value || '...').substring(0, 20) + '" +(' + (step.offsetX || 0) + ',' + (step.offsetY || 0) + ')';
           case 'if_text': return 'Se: "' + (step.value || '...') + '"';
           case 'else_block': return 'Senão';
           case 'endif': return 'Fim Se';
@@ -790,6 +793,15 @@
             '</select></div>' +
             '<div style="display:flex; gap:6px; margin-top:8px;"><button class="btn-outline" onclick="app.downloadClickCapture()" style="font-size:11px; padding:4px 10px; color:#9333ea; border-color:#d8b4fe;">🎯 Baixar capturador de posição</button></div>' +
             '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px; margin-top:8px;">Move o mouse e clica na coordenada. Use o capturador para descobrir X,Y.</div>';
+        } else if (s.type === 'click_text') {
+          inputHtml = '<div class="inspector-section"><label>Texto a procurar na tela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: Nome Cooperado"></div>' +
+            '<div class="inspector-section"><label>Deslocamento X (pixels à direita)</label><input type="number" value="' + (s.offsetX || 0) + '" onchange="app.updateStep(\'' + s.id + '\', \'offsetX\', this.value)" placeholder="200"><div style="font-size:10px; color:#9ca3af; margin-top:2px;">Positivo = direita, Negativo = esquerda</div></div>' +
+            '<div class="inspector-section"><label>Deslocamento Y (pixels abaixo)</label><input type="number" value="' + (s.offsetY || 0) + '" onchange="app.updateStep(\'' + s.id + '\', \'offsetY\', this.value)" placeholder="0"><div style="font-size:10px; color:#9ca3af; margin-top:2px;">Positivo = abaixo, Negativo = acima</div></div>' +
+            '<div class="inspector-section"><label>Tipo de clique</label><select onchange="app.updateStep(\'' + s.id + '\', \'clickType\', this.value)">' +
+              '<option value="single"' + (s.clickType === 'single' ? ' selected' : '') + '>Clique simples</option>' +
+              '<option value="double"' + (s.clickType === 'double' ? ' selected' : '') + '>Duplo clique</option>' +
+            '</select></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px; margin-top:8px;">Captura a tela via OCR, encontra o texto e clica ao lado dele. Use deslocamento X para clicar no campo à direita do rótulo.</div>';
         } else if (s.type === 'if_text') {
           inputHtml = '<div class="inspector-section"><label>Texto a procurar na tela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: código de verificação"></div>' +
             '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">O robô captura a tela, lê via OCR do Windows e verifica se contém o texto (ignora maiúsculas).</div>';
@@ -920,7 +932,7 @@
       },
       // Pausas padrão (ms) após cada tipo de ação
       defaultPause(type) {
-        return type === 'site' ? 6000 : type === 'run' ? 1000 : type === 'totp' ? 1000 : type === 'click' ? 500 : type === 'type' ? 500 : 300;
+        return type === 'site' ? 6000 : type === 'run' ? 1000 : type === 'totp' ? 1000 : type === 'click' ? 500 : type === 'click_text' ? 1500 : type === 'type' ? 500 : 300;
       },
       // Pausa efetiva de um passo: usa a definida pelo usuário, senão o padrão do tipo
       stepPause(step) {
@@ -1002,10 +1014,14 @@
           vbs += `Dim totpCmd, totpExec, totpCode\n`;
         }
 
-        const hasClick = script.steps.some(s => s.type === 'click');
+        const hasClickText = script.steps.some(s => s.type === 'click_text');
+        const hasClick = script.steps.some(s => s.type === 'click') || hasClickText;
         if (hasClick) {
           vbs += `\n' --- Helper de Clique do Mouse (compilado via csc.exe) ---\n`;
           vbs += `Dim clickExe, clickCsFile, clickCsc, clickRet\n`;
+          if (hasClickText) {
+            vbs += `Dim ctOutFile, ctCoords, ctParts, ctX, ctY, ctF\n`;
+          }
           vbs += `clickExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_click.exe"\n`;
           vbs += `Set clickFso = CreateObject("Scripting.FileSystemObject")\n`;
           vbs += `If Not clickFso.FileExists(clickExe) Then\n`;
@@ -1361,6 +1377,97 @@
             const ct = step.clickType || 'single';
             vbs += `${indent}If clickFso.FileExists(clickExe) Then ' ${step.description || 'Clique em (' + cx + ',' + cy + ')'}\n`;
             vbs += `${indent}  WshShell.Run """" & clickExe & """ ${cx} ${cy} ${ct}", 0, True\n`;
+            vbs += `${indent}End If\n`;
+            vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
+          } else if (step.type === 'click_text') {
+            const ctSearchText = (step.value || '').replace(/"/g, '""');
+            const ctOffX = parseInt(step.offsetX) || 0;
+            const ctOffY = parseInt(step.offsetY) || 0;
+            const ctClickType = step.clickType || 'single';
+            const psClickText = [
+              "$ErrorActionPreference = 'Stop'",
+              "try {",
+              "  Add-Type -AssemblyName System.Drawing",
+              "  Add-Type -AssemblyName System.Windows.Forms",
+              "  Add-Type -AssemblyName System.Runtime.WindowsRuntime",
+              "  $null = [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime]",
+              "  $null = [Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]",
+              "  $null = [Windows.Storage.Streams.RandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]",
+              "  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds",
+              "  $bmp = New-Object System.Drawing.Bitmap($bounds.Width,$bounds.Height)",
+              "  $g = [System.Drawing.Graphics]::FromImage($bmp)",
+              "  $g.CopyFromScreen($bounds.Location,[System.Drawing.Point]::Empty,$bounds.Size)",
+              "  $g.Dispose()",
+              "  $tmpImg = [System.IO.Path]::GetTempFileName() + '.bmp'",
+              "  $bmp.Save($tmpImg,[System.Drawing.Imaging.ImageFormat]::Bmp)",
+              "  $bmp.Dispose()",
+              "  $file = [Windows.Storage.StorageFile]::GetFileFromPathAsync($tmpImg)",
+              "  while ($file.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $stream = $file.GetResults().OpenAsync([Windows.Storage.FileAccessMode]::Read)",
+              "  while ($stream.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $decoder = [Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream.GetResults())",
+              "  while ($decoder.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $softBmp = $decoder.GetResults().GetSoftwareBitmapAsync()",
+              "  while ($softBmp.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()",
+              "  $ocrResult = $engine.RecognizeAsync($softBmp.GetResults())",
+              "  while ($ocrResult.Status -eq 'Started') { Start-Sleep -Milliseconds 50 }",
+              "  $result = $ocrResult.GetResults()",
+              "  $searchLower = '" + ctSearchText.replace(/'/g, "''") + "'.ToLower()",
+              "  $found = $false",
+              "  foreach ($line in $result.Lines) {",
+              "    $lineText = $line.Text.ToLower()",
+              "    if ($lineText.Contains($searchLower)) {",
+              "      foreach ($word in $line.Words) {",
+              "        if ($word.Text.ToLower().Contains($searchLower)) {",
+              "          $r = $word.BoundingRect",
+              "          $cx = [int]($r.X + $r.Width / 2)",
+              "          $cy = [int]($r.Y + $r.Height / 2)",
+              "          Write-Output ('' + $cx + ',' + $cy)",
+              "          $found = $true",
+              "          break",
+              "        }",
+              "      }",
+              "      if (-not $found) {",
+              "        $r = $line.Words[0].BoundingRect",
+              "        $rLast = $line.Words[$line.Words.Count - 1].BoundingRect",
+              "        $cx = [int]($r.X + ($rLast.X + $rLast.Width - $r.X) / 2)",
+              "        $cy = [int]($r.Y + $r.Height / 2)",
+              "        Write-Output ('' + $cx + ',' + $cy)",
+              "        $found = $true",
+              "      }",
+              "      break",
+              "    }",
+              "  }",
+              "  if (-not $found) { Write-Output 'NOT_FOUND' }",
+              "  Remove-Item $tmpImg -ErrorAction SilentlyContinue",
+              "} catch {",
+              "  Write-Output 'ERROR'",
+              "}"
+            ].join("\r\n");
+            let utf16CT = '';
+            for (let ci = 0; ci < psClickText.length; ci++) {
+              const ch = psClickText.charCodeAt(ci);
+              utf16CT += String.fromCharCode(ch & 0xFF) + String.fromCharCode((ch >> 8) & 0xFF);
+            }
+            const psClickTextEncoded = btoa(utf16CT);
+            vbs += `${indent}' ${step.description || 'Clicar no texto'}: "${step.value}"\n`;
+            vbs += `${indent}ctOutFile = clickFso.GetSpecialFolder(2) & "\\click_text_rpa_out.txt"\n`;
+            vbs += `${indent}WshShell.Run "cmd /c powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${psClickTextEncoded} > """ & ctOutFile & """", 0, True\n`;
+            vbs += `${indent}ctCoords = ""\n`;
+            vbs += `${indent}If clickFso.FileExists(ctOutFile) Then\n`;
+            vbs += `${indent}  Set ctF = clickFso.OpenTextFile(ctOutFile, 1)\n`;
+            vbs += `${indent}  If Not ctF.AtEndOfStream Then ctCoords = Trim(Replace(Replace(ctF.ReadAll(), vbCr, ""), vbLf, ""))\n`;
+            vbs += `${indent}  ctF.Close\n`;
+            vbs += `${indent}  clickFso.DeleteFile ctOutFile\n`;
+            vbs += `${indent}End If\n`;
+            vbs += `${indent}If InStr(ctCoords, ",") > 0 And ctCoords <> "NOT_FOUND" And ctCoords <> "ERROR" Then\n`;
+            vbs += `${indent}  ctParts = Split(ctCoords, ",")\n`;
+            vbs += `${indent}  ctX = CInt(ctParts(0)) + (${ctOffX})\n`;
+            vbs += `${indent}  ctY = CInt(ctParts(1)) + (${ctOffY})\n`;
+            vbs += `${indent}  If clickFso.FileExists(clickExe) Then\n`;
+            vbs += `${indent}    WshShell.Run """" & clickExe & """ " & ctX & " " & ctY & " ${ctClickType}", 0, True\n`;
+            vbs += `${indent}  End If\n`;
             vbs += `${indent}End If\n`;
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           } else if (step.type === 'type') {
@@ -2333,6 +2440,7 @@
               var step = { id: this.generateId(), type: s.type, value: s.value || '', description: '' };
               if (s.type === 'combo') { step.ctrl = !!s.ctrl; step.alt = !!s.alt; step.shift = !!s.shift; }
               if (s.type === 'click') { step.clickX = s.clickX || '500'; step.clickY = s.clickY || '300'; step.clickType = s.clickType || 'single'; }
+              if (s.type === 'click_text') { step.offsetX = s.offsetX || '200'; step.offsetY = s.offsetY || '0'; step.clickType = s.clickType || 'single'; }
               return step;
             });
 
@@ -2382,6 +2490,7 @@
         if (step.type === 'anchor') return { icon: '📍', title: 'Início padrão (ancorar foco)', detail: `Ctrl+L + ${Math.max(0, parseInt(step.value) || 0)} Tab — origem fixa a cada execução${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'totp') return { icon: '🔐', title: 'Código TOTP (Authenticator)', detail: `Gera e digita o código de 6 dígitos${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'click') { const ct = step.clickType === 'double' ? 'Duplo clique' : step.clickType === 'right' ? 'Clique direito' : 'Clique'; return { icon: '🖱️', title: ct + ' do mouse', detail: `(${step.clickX || 0}, ${step.clickY || 0})${suffix}`, delay: this.stepPause(step) }; }
+        if (step.type === 'click_text') { return { icon: '🔎', title: 'Clicar no Texto', detail: `"${(step.value || '...').substring(0,20)}" +(${step.offsetX||0}, ${step.offsetY||0})${suffix}`, delay: this.stepPause(step) }; }
         if (step.type === 'if_text') return { icon: '🔍', title: 'Se texto na tela', detail: `Se "${step.value}" aparecer na tela${suffix}`, delay: 0 };
         if (step.type === 'else_block') return { icon: '↪️', title: 'Senão', detail: `Caso o texto NÃO apareça${suffix}`, delay: 0 };
         if (step.type === 'endif') return { icon: '🏁', title: 'Fim Se', detail: `Fecha o bloco condicional${suffix}`, delay: 0 };
@@ -3002,6 +3111,7 @@
                   <button onclick="app.addStep('anchor')">📍 Âncora</button>
                   <button onclick="app.addStep('totp')">🔐 TOTP</button>
                   <button onclick="app.addStep('click')" style="background:#fdf4ff; border-color:#e879f9;">🖱️ Clique</button>
+                  <button onclick="app.addStep('click_text')" style="background:#fdf4ff; border-color:#c084fc;">🔎 Clicar Texto</button>
                   <button onclick="app.addStep('if_text')" style="background:#eff6ff; border-color:#93c5fd;">🔍 Se texto</button>
                   <button onclick="app.addStep('else_block')" style="background:#eff6ff; border-color:#93c5fd;">↪️ Senão</button>
                   <button onclick="app.addStep('endif')" style="background:#eff6ff; border-color:#93c5fd;">🏁 Fim Se</button>
