@@ -1039,6 +1039,29 @@
           vbs += `End If\n`;
         }
 
+        const hasMoney = (script.variables || []).some(v => v.type === 'money');
+        if (hasMoney) {
+          vbs += `\n' --- Formatar valor monetário para centavos ---\n`;
+          vbs += `Function FormatCentavos(val)\n`;
+          vbs += `  Dim s, partes, inteiro, dec\n`;
+          vbs += `  s = Trim(val)\n`;
+          vbs += `  s = Replace(s, "R$", "")\n`;
+          vbs += `  s = Replace(s, " ", "")\n`;
+          vbs += `  s = Replace(s, ".", "")\n`;
+          vbs += `  If InStr(s, ",") > 0 Then\n`;
+          vbs += `    partes = Split(s, ",")\n`;
+          vbs += `    inteiro = partes(0)\n`;
+          vbs += `    dec = partes(1)\n`;
+          vbs += `    If Len(dec) = 0 Then dec = "00"\n`;
+          vbs += `    If Len(dec) = 1 Then dec = dec & "0"\n`;
+          vbs += `    If Len(dec) > 2 Then dec = Left(dec, 2)\n`;
+          vbs += `    FormatCentavos = inteiro & dec\n`;
+          vbs += `  Else\n`;
+          vbs += `    FormatCentavos = s & "00"\n`;
+          vbs += `  End If\n`;
+          vbs += `End Function\n`;
+        }
+
         // --- Modo Depuração: log em arquivo + narração em voz ---
         if (debug) {
           vbs += `\n' --- Modo Depuração ---\n`;
@@ -1064,8 +1087,10 @@
               const offset = parseInt(v.defaultValue) || 0;
               // VBScript para calcular a data dinamicamente no momento da execução
               vbs += `${v.id} = Right("0" & Day(DateAdd("d", ${offset}, Date())), 2) & "/" & Right("0" & Month(DateAdd("d", ${offset}, Date())), 2) & "/" & Year(DateAdd("d", ${offset}, Date()))\n`;
+            } else if (v.type === 'money') {
+              let val = this.runVariables[v.id] || '';
+              vbs += `${v.id} = FormatCentavos("${this.escapeVBSText(val)}")\n`;
             } else {
-              // Para texto e data manual, pega o valor que o usuário digitou na tela de execução
               let val = this.runVariables[v.id] || '';
               if (v.type === 'date' && val) {
                 const parts = val.split('-');
@@ -1124,7 +1149,11 @@
             vbs += `    Select Case Trim(csvHeaders(csvI))\n`;
             scriptVarsForCsv.forEach(v => {
               if (v.type !== 'date_calc') {
-                vbs += `      Case "${this.escapeVBSString(v.name)}": ${v.id} = Trim(csvCols(csvI))\n`;
+                if (v.type === 'money') {
+                  vbs += `      Case "${this.escapeVBSString(v.name)}": ${v.id} = FormatCentavos(csvCols(csvI))\n`;
+                } else {
+                  vbs += `      Case "${this.escapeVBSString(v.name)}": ${v.id} = Trim(csvCols(csvI))\n`;
+                }
               }
             });
             vbs += `    End Select\n`;
@@ -1132,7 +1161,11 @@
           } else {
             scriptVarsForCsv.forEach((v, idx) => {
               if (v.type !== 'date_calc') {
-                vbs += `  If UBound(csvCols) >= ${idx} Then ${v.id} = Trim(csvCols(${idx}))\n`;
+                if (v.type === 'money') {
+                  vbs += `  If UBound(csvCols) >= ${idx} Then ${v.id} = FormatCentavos(csvCols(${idx}))\n`;
+                } else {
+                  vbs += `  If UBound(csvCols) >= ${idx} Then ${v.id} = Trim(csvCols(${idx}))\n`;
+                }
               }
             });
           }
@@ -2810,11 +2843,17 @@
             <div class="var-card-footer">
               <select onchange="app.updateVariable('${v.id}', 'type', this.value)">
                 <option value="text" ${v.type === 'text' ? 'selected' : ''}>Texto Livre</option>
+                <option value="money" ${v.type === 'money' ? 'selected' : ''}>Valor (centavos)</option>
                 <option value="date" ${v.type === 'date' ? 'selected' : ''}>Data (Manual)</option>
                 <option value="date_calc" ${v.type === 'date_calc' ? 'selected' : ''}>Data Automática</option>
               </select>
               <span class="code-tag">{{${v.id}}}</span>
             </div>
+            ${v.type === 'money' ? `
+              <div style="margin-top: 8px; background: #fdf4ff; padding: 6px; border-radius: 6px; border: 1px solid #e9d5ff; font-size: 11px; color: #7c3aed; line-height: 1.4;">
+                Remove vírgula e garante 2 decimais.<br>Ex: 79,90 → digita <strong>7990</strong> (campo de centavos)
+              </div>
+            ` : ''}
             ${v.type === 'date_calc' ? `
               <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; background: #f9fafb; padding: 6px; border-radius: 6px; border: 1px solid #e5e7eb;">
                 <span style="font-size: 11px; color: #4b5563; flex: 1;">Dias em relação a hoje:</span>
