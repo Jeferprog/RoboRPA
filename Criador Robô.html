@@ -1150,6 +1150,7 @@
           vbs += `Set csvFile = csvFso.OpenTextFile("${csvPath}", 1)\n`;
           if (script.csvConfig.hasHeaders !== false) {
             vbs += `csvLine = csvFile.ReadLine\n`;
+            vbs += `If Left(csvLine, 3) = Chr(239) & Chr(187) & Chr(191) Then csvLine = Mid(csvLine, 4)\n`;
             vbs += `csvHeaders = Split(csvLine, "${delim}")\n`;
           }
           vbs += `csvRow = 0\n`;
