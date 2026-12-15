@@ -300,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.8.0',
+      VERSION: '2.9.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -611,9 +611,10 @@
       // Funções de Passos
       addStep(type) {
         // Adiciona o novo passo na posição selecionada pelo usuário
-        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', if_text:'', else_block:'', endif:'' };
+        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', if_text:'', else_block:'', endif:'' };
         const step = { id: this.generateId(), type, value: defaults[type] || '', description:'' };
-        if (type === 'combo') { step.ctrl = false; step.alt = true; step.shift = false; } // começa como Alt+Tab
+        if (type === 'combo') { step.ctrl = false; step.alt = true; step.shift = false; }
+        if (type === 'click') { step.clickX = '500'; step.clickY = '300'; step.clickType = 'single'; }
         if (type === 'if_text') { step.description = 'Se texto na tela'; }
         if (type === 'else_block') { step.description = 'Senão'; }
         if (type === 'endif') { step.description = 'Fim Se'; }
@@ -712,6 +713,7 @@
           focus: { icon: '🎯', label: 'Focar', color: '#fff7ed', border: '#fed7aa' },
           anchor: { icon: '📍', label: 'Âncora', color: '#fff7ed', border: '#fed7aa' },
           totp: { icon: '🔐', label: 'TOTP', color: '#fdf2f8', border: '#f9a8d4' },
+          click: { icon: '🖱️', label: 'Clique', color: '#fdf4ff', border: '#e879f9' },
           if_text: { icon: '🔍', label: 'Se texto', color: '#eff6ff', border: '#93c5fd' },
           else_block: { icon: '↪️', label: 'Senão', color: '#eff6ff', border: '#93c5fd' },
           endif: { icon: '🏁', label: 'Fim Se', color: '#eff6ff', border: '#93c5fd' }
@@ -730,6 +732,7 @@
           case 'focus': return step.value || 'Janela';
           case 'anchor': return 'Ctrl+L → ' + (step.value || 0) + ' Tab(s)';
           case 'totp': return 'Código TOTP';
+          case 'click': return 'Clique em (' + (step.clickX || 0) + ', ' + (step.clickY || 0) + ')';
           case 'if_text': return 'Se: "' + (step.value || '...') + '"';
           case 'else_block': return 'Senão';
           case 'endif': return 'Fim Se';
@@ -777,6 +780,16 @@
         } else if (s.type === 'totp') {
           inputHtml = '<div class="inspector-section"><label>Chave secreta (Base32)</label><input type="password" value="' + (s.value || '') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="JBSWY3DPEHPK3PXP" style="font-family:monospace; letter-spacing:2px;"></div>' +
             '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Gera o código de 6 dígitos do Google Authenticator automaticamente.</div>';
+        } else if (s.type === 'click') {
+          inputHtml = '<div class="inspector-section"><label>Posição X</label><input type="number" min="0" value="' + (s.clickX || 0) + '" onchange="app.updateStep(\'' + s.id + '\', \'clickX\', this.value)" placeholder="500"></div>' +
+            '<div class="inspector-section"><label>Posição Y</label><input type="number" min="0" value="' + (s.clickY || 0) + '" onchange="app.updateStep(\'' + s.id + '\', \'clickY\', this.value)" placeholder="300"></div>' +
+            '<div class="inspector-section"><label>Tipo de clique</label><select onchange="app.updateStep(\'' + s.id + '\', \'clickType\', this.value)">' +
+              '<option value="single"' + (s.clickType === 'single' ? ' selected' : '') + '>Clique simples</option>' +
+              '<option value="double"' + (s.clickType === 'double' ? ' selected' : '') + '>Duplo clique</option>' +
+              '<option value="right"' + (s.clickType === 'right' ? ' selected' : '') + '>Botão direito</option>' +
+            '</select></div>' +
+            '<div style="display:flex; gap:6px; margin-top:8px;"><button class="btn-outline" onclick="app.downloadClickCapture()" style="font-size:11px; padding:4px 10px; color:#9333ea; border-color:#d8b4fe;">🎯 Baixar capturador de posição</button></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px; margin-top:8px;">Move o mouse e clica na coordenada. Use o capturador para descobrir X,Y.</div>';
         } else if (s.type === 'if_text') {
           inputHtml = '<div class="inspector-section"><label>Texto a procurar na tela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: código de verificação"></div>' +
             '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">O robô captura a tela, lê via OCR do Windows e verifica se contém o texto (ignora maiúsculas).</div>';
@@ -907,7 +920,7 @@
       },
       // Pausas padrão (ms) após cada tipo de ação
       defaultPause(type) {
-        return type === 'site' ? 6000 : type === 'run' ? 1000 : type === 'totp' ? 1000 : type === 'type' ? 500 : 300;
+        return type === 'site' ? 6000 : type === 'run' ? 1000 : type === 'totp' ? 1000 : type === 'click' ? 500 : type === 'type' ? 500 : 300;
       },
       // Pausa efetiva de um passo: usa a definida pelo usuário, senão o padrão do tipo
       stepPause(step) {
@@ -987,6 +1000,43 @@
         const hasTotp = script.steps.some(s => s.type === 'totp');
         if (hasTotp) {
           vbs += `Dim totpCmd, totpExec, totpCode\n`;
+        }
+
+        const hasClick = script.steps.some(s => s.type === 'click');
+        if (hasClick) {
+          vbs += `\n' --- Helper de Clique do Mouse (compilado via csc.exe) ---\n`;
+          vbs += `Dim clickExe, clickCsFile, clickCsc, clickRet\n`;
+          vbs += `clickExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_click.exe"\n`;
+          vbs += `Set clickFso = CreateObject("Scripting.FileSystemObject")\n`;
+          vbs += `If Not clickFso.FileExists(clickExe) Then\n`;
+          vbs += `  clickCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe"\n`;
+          vbs += `  If Not clickFso.FileExists(clickCsc) Then\n`;
+          vbs += `    clickCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework\\v2.0.50727\\csc.exe"\n`;
+          vbs += `  End If\n`;
+          vbs += `  If Not clickFso.FileExists(clickCsc) Then\n`;
+          vbs += `    MsgBox "csc.exe nao encontrado. Clique do mouse nao funcionara.", 48, "Aviso"\n`;
+          vbs += `  Else\n`;
+          vbs += `    clickCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_click.cs"\n`;
+          vbs += `    Set clickF = clickFso.CreateTextFile(clickCsFile, True)\n`;
+          vbs += `    clickF.WriteLine "using System; using System.Runtime.InteropServices; using System.Threading;"\n`;
+          vbs += `    clickF.WriteLine "class RoboClick {"\n`;
+          vbs += `    clickF.WriteLine "  [DllImport(""user32.dll"")] static extern bool SetCursorPos(int x, int y);"\n`;
+          vbs += `    clickF.WriteLine "  [DllImport(""user32.dll"")] static extern void mouse_event(uint f, uint x, uint y, uint d, int i);"\n`;
+          vbs += `    clickF.WriteLine "  static void Main(string[] a) {"\n`;
+          vbs += `    clickF.WriteLine "    if (a.Length < 2) return;"\n`;
+          vbs += `    clickF.WriteLine "    int x = int.Parse(a[0]), y = int.Parse(a[1]);"\n`;
+          vbs += `    clickF.WriteLine "    string t = a.Length > 2 ? a[2] : ""single"";"\n`;
+          vbs += `    clickF.WriteLine "    SetCursorPos(x, y); Thread.Sleep(80);"\n`;
+          vbs += `    clickF.WriteLine "    if (t == ""right"") { mouse_event(8,0,0,0,0); mouse_event(16,0,0,0,0); }"\n`;
+          vbs += `    clickF.WriteLine "    else if (t == ""double"") { mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); Thread.Sleep(60); mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }"\n`;
+          vbs += `    clickF.WriteLine "    else { mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }"\n`;
+          vbs += `    clickF.WriteLine "  }"\n`;
+          vbs += `    clickF.WriteLine "}"\n`;
+          vbs += `    clickF.Close\n`;
+          vbs += `    WshShell.Run """" & clickCsc & """ /nologo /out:""" & clickExe & """ """ & clickCsFile & """", 0, True\n`;
+          vbs += `    clickFso.DeleteFile clickCsFile\n`;
+          vbs += `  End If\n`;
+          vbs += `End If\n`;
         }
 
         // --- Modo Depuração: log em arquivo + narração em voz ---
@@ -1272,6 +1322,14 @@
             condDepth++;
           } else if (step.type === 'endif') {
             vbs += `${indent}End If ' ${step.description || 'Fim Se'}\n`;
+          } else if (step.type === 'click') {
+            const cx = parseInt(step.clickX) || 0;
+            const cy = parseInt(step.clickY) || 0;
+            const ct = step.clickType || 'single';
+            vbs += `${indent}If clickFso.FileExists(clickExe) Then ' ${step.description || 'Clique em (' + cx + ',' + cy + ')'}\n`;
+            vbs += `${indent}  WshShell.Run """" & clickExe & """ ${cx} ${cy} ${ct}", 0, True\n`;
+            vbs += `${indent}End If\n`;
+            vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           } else if (step.type === 'type') {
             let text = step.value;
 
@@ -2165,6 +2223,68 @@
         alert('Dois arquivos foram baixados:\\n\\n1) gravador_rpa.ps1 (logica)\\n2) gravador_teclas_rpa.bat (executar este)\\n\\nColoque ambos na MESMA PASTA e execute o .bat.');
       },
 
+      downloadClickCapture() {
+        const vbs = `' Capturador de Posicao do Mouse - RoboRPA\r\n` +
+          `' Posicione o mouse no local desejado e pressione ENTER no console.\r\n` +
+          `' Copie as coordenadas X,Y para o passo "Clique" no sistema.\r\n` +
+          `\r\n` +
+          `Set WshShell = CreateObject("WScript.Shell")\r\n` +
+          `Set fso = CreateObject("Scripting.FileSystemObject")\r\n` +
+          `\r\n` +
+          `' Compilar helper se necessario\r\n` +
+          `Dim cscPath, csFile, exeFile, tempDir\r\n` +
+          `tempDir = WshShell.ExpandEnvironmentStrings("%TEMP%")\r\n` +
+          `exeFile = tempDir & "\\roborpa_getpos.exe"\r\n` +
+          `\r\n` +
+          `If Not fso.FileExists(exeFile) Then\r\n` +
+          `  cscPath = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe"\r\n` +
+          `  If Not fso.FileExists(cscPath) Then\r\n` +
+          `    cscPath = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework\\v2.0.50727\\csc.exe"\r\n` +
+          `  End If\r\n` +
+          `  If Not fso.FileExists(cscPath) Then\r\n` +
+          `    MsgBox "csc.exe nao encontrado.", 16, "Erro"\r\n` +
+          `    WScript.Quit\r\n` +
+          `  End If\r\n` +
+          `  csFile = tempDir & "\\roborpa_getpos.cs"\r\n` +
+          `  Set f = fso.CreateTextFile(csFile, True)\r\n` +
+          `  f.WriteLine "using System; using System.Runtime.InteropServices; using System.Windows.Forms;"\r\n` +
+          `  f.WriteLine "class P {"\r\n` +
+          `  f.WriteLine "  [DllImport(""user32.dll"")] static extern bool GetCursorPos(out POINT p);"\r\n` +
+          `  f.WriteLine "  struct POINT { public int X; public int Y; }"\r\n` +
+          `  f.WriteLine "  static void Main() {"\r\n` +
+          `  f.WriteLine "    while (true) {"\r\n` +
+          `  f.WriteLine "      POINT p; GetCursorPos(out p);"\r\n` +
+          `  f.WriteLine "      Console.Write(""\\r  X: "" + p.X + ""   Y: "" + p.Y + ""       "");"\r\n` +
+          `  f.WriteLine "      if (Console.KeyAvailable) {"\r\n` +
+          `  f.WriteLine "        Console.ReadKey(true);"\r\n` +
+          `  f.WriteLine "        Console.WriteLine();"\r\n` +
+          `  f.WriteLine "        Console.WriteLine(""=> Posicao capturada: X="" + p.X + ""  Y="" + p.Y);"\r\n` +
+          `  f.WriteLine "        Console.WriteLine(""Pressione qualquer tecla para capturar outra, ou feche a janela."");"\r\n` +
+          `  f.WriteLine "        Console.ReadKey(true);"\r\n` +
+          `  f.WriteLine "      }"\r\n` +
+          `  f.WriteLine "      System.Threading.Thread.Sleep(100);"\r\n` +
+          `  f.WriteLine "    }"\r\n` +
+          `  f.WriteLine "  }"\r\n` +
+          `  f.WriteLine "}"\r\n` +
+          `  f.Close\r\n` +
+          `  WshShell.Run """" & cscPath & """ /nologo /reference:System.Windows.Forms.dll /out:""" & exeFile & """ """ & csFile & """", 0, True\r\n` +
+          `  fso.DeleteFile csFile\r\n` +
+          `End If\r\n` +
+          `\r\n` +
+          `If fso.FileExists(exeFile) Then\r\n` +
+          `  WshShell.Run """" & exeFile & """", 1, True\r\n` +
+          `Else\r\n` +
+          `  MsgBox "Falha ao compilar capturador.", 16, "Erro"\r\n` +
+          `End If\r\n`;
+        const blob = new Blob([vbs], { type: 'application/octet-stream' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'capturador_posicao_mouse.vbs';
+        a.click();
+        URL.revokeObjectURL(a.href);
+        alert('Arquivo baixado: capturador_posicao_mouse.vbs\\n\\nExecute no Windows. O programa mostra a posição X,Y do mouse em tempo real.\\nPressione qualquer tecla para capturar a posição atual.');
+      },
+
       importRecording(event) {
         var file = event.target.files[0];
         if (!file) return;
@@ -2179,6 +2299,7 @@
             var imported = rawSteps.map(s => {
               var step = { id: this.generateId(), type: s.type, value: s.value || '', description: '' };
               if (s.type === 'combo') { step.ctrl = !!s.ctrl; step.alt = !!s.alt; step.shift = !!s.shift; }
+              if (s.type === 'click') { step.clickX = s.clickX || '500'; step.clickY = s.clickY || '300'; step.clickType = s.clickType || 'single'; }
               return step;
             });
 
@@ -2227,6 +2348,7 @@
         if (step.type === 'focus') return { icon: '🎯', title: 'Focar janela (Firefox)', detail: `Trazer "${step.value || 'Mozilla Firefox'}" para a frente${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'anchor') return { icon: '📍', title: 'Início padrão (ancorar foco)', detail: `Ctrl+L + ${Math.max(0, parseInt(step.value) || 0)} Tab — origem fixa a cada execução${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'totp') return { icon: '🔐', title: 'Código TOTP (Authenticator)', detail: `Gera e digita o código de 6 dígitos${suffix}`, delay: this.stepPause(step) };
+        if (step.type === 'click') { const ct = step.clickType === 'double' ? 'Duplo clique' : step.clickType === 'right' ? 'Clique direito' : 'Clique'; return { icon: '🖱️', title: ct + ' do mouse', detail: `(${step.clickX || 0}, ${step.clickY || 0})${suffix}`, delay: this.stepPause(step) }; }
         if (step.type === 'if_text') return { icon: '🔍', title: 'Se texto na tela', detail: `Se "${step.value}" aparecer na tela${suffix}`, delay: 0 };
         if (step.type === 'else_block') return { icon: '↪️', title: 'Senão', detail: `Caso o texto NÃO apareça${suffix}`, delay: 0 };
         if (step.type === 'endif') return { icon: '🏁', title: 'Fim Se', detail: `Fecha o bloco condicional${suffix}`, delay: 0 };
@@ -2840,6 +2962,7 @@
                   <button onclick="app.addStep('focus')">🎯 Focar</button>
                   <button onclick="app.addStep('anchor')">📍 Âncora</button>
                   <button onclick="app.addStep('totp')">🔐 TOTP</button>
+                  <button onclick="app.addStep('click')" style="background:#fdf4ff; border-color:#e879f9;">🖱️ Clique</button>
                   <button onclick="app.addStep('if_text')" style="background:#eff6ff; border-color:#93c5fd;">🔍 Se texto</button>
                   <button onclick="app.addStep('else_block')" style="background:#eff6ff; border-color:#93c5fd;">↪️ Senão</button>
                   <button onclick="app.addStep('endif')" style="background:#eff6ff; border-color:#93c5fd;">🏁 Fim Se</button>
