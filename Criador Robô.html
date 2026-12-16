@@ -300,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.11.0',
+      VERSION: '2.12.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -611,13 +611,14 @@
       // Funções de Passos
       addStep(type) {
         // Adiciona o novo passo na posição selecionada pelo usuário
-        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', click_text:'', scroll:'5', if_text:'', else_block:'', endif:'' };
+        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', click_text:'', scroll:'5', if_text:'', if_var:'sim', else_block:'', endif:'' };
         const step = { id: this.generateId(), type, value: defaults[type] || '', description:'' };
         if (type === 'combo') { step.ctrl = false; step.alt = true; step.shift = false; }
         if (type === 'click') { step.clickX = '500'; step.clickY = '300'; step.clickType = 'single'; }
         if (type === 'click_text') { step.offsetX = '200'; step.offsetY = '0'; step.clickType = 'single'; }
         if (type === 'scroll') { step.scrollDir = 'down'; step.scrollX = ''; step.scrollY = ''; }
         if (type === 'if_text') { step.description = 'Se texto na tela'; }
+        if (type === 'if_var') { const v0 = (this.editingScript.variables || [])[0]; step.varId = v0 ? v0.id : ''; step.operator = 'eq'; }
         if (type === 'else_block') { step.description = 'Senão'; }
         if (type === 'endif') { step.description = 'Fim Se'; }
         // Insere no ponto escolhido pelo usuário (padrão: topo). Avança o ponto para manter a ordem.
@@ -647,7 +648,7 @@
         const s = this.editingScript.steps.find(x => x.id === id);
         if (s) s[field] = value;
         // Re-renderiza só quando muda algo que afeta o layout/prévia (não ao digitar descrição/pausa).
-        if (field === 'type' || (field === 'value' && s.type === 'key') || (s.type === 'combo' && field !== 'description' && field !== 'pause')) this.renderCreator();
+        if (field === 'type' || (field === 'value' && s.type === 'key') || (s.type === 'combo' && field !== 'description' && field !== 'pause') || (s.type === 'if_var' && field !== 'description')) this.renderCreator();
       },
       moveStep(index, dir) {
         // dir: -1 (sobe na tela, vai para índice menor), 1 (desce na tela, vai para índice maior)
@@ -719,10 +720,21 @@
           click_text: { icon: '🔎', label: 'Clicar Texto', color: '#fdf4ff', border: '#c084fc' },
           scroll: { icon: '↕️', label: 'Rolar Tela', color: '#fdf4ff', border: '#e879f9' },
           if_text: { icon: '🔍', label: 'Se texto', color: '#eff6ff', border: '#93c5fd' },
+          if_var: { icon: '📊', label: 'Se variável', color: '#eff6ff', border: '#93c5fd' },
           else_block: { icon: '↪️', label: 'Senão', color: '#eff6ff', border: '#93c5fd' },
           endif: { icon: '🏁', label: 'Fim Se', color: '#eff6ff', border: '#93c5fd' }
         };
         return map[type] || { icon: '❓', label: type, color: '#f3f4f6', border: '#d1d5db' };
+      },
+      ifVarOps() {
+        return { eq: 'for igual a', neq: 'for diferente de', contains: 'contiver', empty: 'estiver vazia', notempty: 'estiver preenchida' };
+      },
+      ifVarText(step, script) {
+        const vars = ((script || this.editingScript) || {}).variables || [];
+        const v = vars.find(x => x.id === step.varId);
+        const op = step.operator || 'eq';
+        const needsValue = op !== 'empty' && op !== 'notempty';
+        return 'Se ' + (v ? v.name : '(variável?)') + ' ' + this.ifVarOps()[op] + (needsValue ? ' "' + (step.value || '') + '"' : '');
       },
       stepSummary(step) {
         if (step.description) return step.description;
@@ -740,6 +752,7 @@
           case 'click_text': return 'Clicar em "' + (step.value || '...').substring(0, 20) + '" +(' + (step.offsetX || 0) + ',' + (step.offsetY || 0) + ')';
           case 'scroll': return 'Rolar ' + (step.scrollDir === 'up' ? 'para cima' : 'para baixo') + ' ' + (parseInt(step.value) || 0) + 'x';
           case 'if_text': return 'Se: "' + (step.value || '...') + '"';
+          case 'if_var': return this.ifVarText(step);
           case 'else_block': return 'Senão';
           case 'endif': return 'Fim Se';
           default: return step.type;
@@ -817,12 +830,25 @@
         } else if (s.type === 'if_text') {
           inputHtml = '<div class="inspector-section"><label>Texto a procurar na tela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: código de verificação"></div>' +
             '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">O robô captura a tela, lê via OCR do Windows e verifica se contém o texto (ignora maiúsculas).</div>';
+        } else if (s.type === 'if_var') {
+          const ivVars = this.editingScript.variables || [];
+          const ivOp = s.operator || 'eq';
+          const ivOps = this.ifVarOps();
+          inputHtml = '<div class="inspector-section"><label>Variável (coluna da planilha)</label><select onchange="app.updateStep(\'' + s.id + '\', \'varId\', this.value)">' +
+              (ivVars.some(v => v.id === s.varId) ? '' : '<option value="" selected>(selecione)</option>') +
+              ivVars.map(v => '<option value="' + v.id + '"' + (v.id === s.varId ? ' selected' : '') + '>' + v.name.replace(/</g, '&lt;') + '</option>').join('') +
+            '</select></div>' +
+            '<div class="inspector-section"><label>Condição</label><select onchange="app.updateStep(\'' + s.id + '\', \'operator\', this.value)">' +
+              Object.keys(ivOps).map(k => '<option value="' + k + '"' + (k === ivOp ? ' selected' : '') + '>' + ivOps[k] + '</option>').join('') +
+            '</select></div>' +
+            (ivOp === 'empty' || ivOp === 'notempty' ? '' : '<div class="inspector-section"><label>Valor</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: sim"></div>') +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Compara o valor da variável na linha atual da planilha. Ignora maiúsculas e espaços nas pontas. Feche com "Fim Se" (o "Senão" é opcional).' + (ivVars.length ? '' : '<br><b>Crie antes uma variável com o mesmo nome da coluna.</b>') + '</div>';
         } else if (s.type === 'else_block') {
-          inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Os passos abaixo até "Fim Se" executam quando o texto do "Se" NÃO for encontrado.</div>';
+          inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Os passos abaixo até "Fim Se" executam quando a condição do "Se" NÃO for atendida.</div>';
         } else if (s.type === 'endif') {
-          inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Encerra o bloco condicional. Todo "Se texto na tela" precisa de um "Fim Se".</div>';
+          inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Encerra o bloco condicional. Todo "Se texto" ou "Se variável" precisa de um "Fim Se".</div>';
         }
-        const pauseHtml = !['wait','if_text','else_block','endif'].includes(s.type) ?
+        const pauseHtml = !['wait','if_text','if_var','else_block','endif'].includes(s.type) ?
           '<div class="inspector-section"><label>Pausa após ação</label><div style="display:flex; align-items:center; gap:8px;"><input type="number" min="0" step="0.1" value="' + this.msToSec(this.stepPause(s)) + '" onchange="app.updateStepSeconds(\'' + s.id + '\', \'pause\', this.value)" style="width:90px;"><span style="font-size:12px; color:#6b7280;">segundos</span></div></div>' : '';
         return '<div class="inspector-header"><div class="step-badge-lg" style="background:' + badge.color + '; border:1px solid ' + badge.border + ';">' + badge.icon + '</div><div><div style="font-size:16px; font-weight:700; color:var(--on-surface);">Passo #' + (idx + 1) + '</div><div style="font-size:12px; color:var(--on-surface-variant);">' + badge.label + '</div></div></div>' +
           '<div class="inspector-section"><label>Descrição</label><input type="text" value="' + (s.description || '').replace(/"/g, '&quot;') + '" oninput="app.updateStep(\'' + s.id + '\', \'description\', this.value)" placeholder="Ex: Clica no botão"></div>' +
@@ -868,14 +894,14 @@
         };
         while (i < steps.length) {
           const s = steps[i];
-          if (s.type === 'if_text') {
+          if (s.type === 'if_text' || s.type === 'if_var') {
             const sel = i === this.selectedStepIndex ? ' selected' : '';
             html += '<div class="graph-connector"></div>';
-            html += '<div class="graph-decision' + sel + '" onclick="app.selectStep(' + i + ')"><div style="font-size:11px; font-weight:700; color:#1e40af;">SE</div><div style="font-size:12px; color:#374151;">"' + (s.value || '...') + '"</div></div>';
+            html += '<div class="graph-decision' + sel + '" onclick="app.selectStep(' + i + ')"><div style="font-size:11px; font-weight:700; color:#1e40af;">SE</div><div style="font-size:12px; color:#374151;">' + (s.type === 'if_var' ? this.ifVarText(s).replace(/^Se /, '') : '"' + (s.value || '...') + '"') + '</div></div>';
             let yesBranch = [], noBranch = [];
             let depth = 1, j = i + 1, inElse = false;
             while (j < steps.length && depth > 0) {
-              if (steps[j].type === 'if_text') depth++;
+              if (steps[j].type === 'if_text' || steps[j].type === 'if_var') depth++;
               if (steps[j].type === 'endif') { depth--; if (depth === 0) break; }
               if (steps[j].type === 'else_block' && depth === 1) { inElse = true; j++; continue; }
               if (!inElse) yesBranch.push({ step: steps[j], idx: j });
@@ -1624,6 +1650,23 @@
             vbs += `${indent}  clickFso.DeleteFile ocrOutFile\n`;
             vbs += `${indent}End If\n`;
             vbs += `${indent}If InStr(ocrText, ",") > 0 And Left(ocrText, 5) <> "ERROR" Then\n`;
+            condDepth++;
+          } else if (step.type === 'if_var') {
+            const ivVar = (script.variables || []).find(v => v.id === step.varId);
+            const ivVal = this.escapeVBSString((step.value || '').trim().toLowerCase());
+            const ivOp = step.operator || 'eq';
+            vbs += `${indent}' ${this.ifVarText(step, script).replace(/[\r\n]/g, ' ')}\n`;
+            if (!ivVar) {
+              vbs += `${indent}If False Then ' variável não encontrada\n`;
+            } else {
+              const ivExpr = `LCase(Trim(CStr(${ivVar.id})))`;
+              const ivCond = ivOp === 'neq' ? `${ivExpr} <> "${ivVal}"`
+                : ivOp === 'contains' ? `InStr(1, ${ivExpr}, "${ivVal}") > 0`
+                : ivOp === 'empty' ? `${ivExpr} = ""`
+                : ivOp === 'notempty' ? `${ivExpr} <> ""`
+                : `${ivExpr} = "${ivVal}"`;
+              vbs += `${indent}If ${ivCond} Then\n`;
+            }
             condDepth++;
           } else if (step.type === 'else_block') {
             vbs += `${indent}Else ' ${step.description || 'Senão'}\n`;
@@ -2652,6 +2695,7 @@
               if (s.type === 'combo') { step.ctrl = !!s.ctrl; step.alt = !!s.alt; step.shift = !!s.shift; }
               if (s.type === 'click') { step.clickX = s.clickX || '500'; step.clickY = s.clickY || '300'; step.clickType = s.clickType || 'single'; }
               if (s.type === 'click_text') { step.offsetX = s.offsetX || '200'; step.offsetY = s.offsetY || '0'; step.clickType = s.clickType || 'single'; }
+              if (s.type === 'if_var') { step.varId = s.varId || ''; step.operator = s.operator || 'eq'; }
               if (s.type === 'scroll') { step.scrollDir = s.scrollDir === 'up' ? 'up' : 'down'; step.scrollX = s.scrollX || ''; step.scrollY = s.scrollY || ''; }
               return step;
             });
@@ -2705,7 +2749,8 @@
         if (step.type === 'click_text') { return { icon: '🔎', title: 'Clicar no Texto', detail: `"${(step.value || '...').substring(0,20)}" +(${step.offsetX||0}, ${step.offsetY||0})${suffix}`, delay: this.stepPause(step) }; }
         if (step.type === 'scroll') return { icon: '↕️', title: 'Rolar tela', detail: `${step.scrollDir === 'up' ? 'Para cima' : 'Para baixo'}, ${parseInt(step.value) || 1} giro(s)${step.scrollX !== '' && step.scrollX != null ? ' em (' + step.scrollX + ', ' + step.scrollY + ')' : ''}${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'if_text') return { icon: '🔍', title: 'Se texto na tela', detail: `Se "${step.value}" aparecer na tela${suffix}`, delay: 0 };
-        if (step.type === 'else_block') return { icon: '↪️', title: 'Senão', detail: `Caso o texto NÃO apareça${suffix}`, delay: 0 };
+        if (step.type === 'if_var') return { icon: '📊', title: 'Se variável', detail: `${this.ifVarText(step, script).replace(/^Se /, '')}${suffix}`, delay: 0 };
+        if (step.type === 'else_block') return { icon: '↪️', title: 'Senão', detail: `Caso a condição NÃO seja atendida${suffix}`, delay: 0 };
         if (step.type === 'endif') return { icon: '🏁', title: 'Fim Se', detail: `Fecha o bloco condicional${suffix}`, delay: 0 };
         if (step.type === 'type') return { icon: '🔤', title: 'Digitar texto', detail: `"${this.resolveText(step.value, script)}"${suffix}`, delay: this.stepPause(step) };
         return { icon: '•', title: step.type, detail: `${step.value}${suffix}`, delay: 300 };
@@ -3193,7 +3238,7 @@
         const stepNestLevel = this.editingScript.steps.map(s => {
           if (s.type === 'else_block' || s.type === 'endif') uiCondDepth = Math.max(0, uiCondDepth - 1);
           const level = uiCondDepth;
-          if (s.type === 'if_text' || s.type === 'else_block') uiCondDepth++;
+          if (s.type === 'if_text' || s.type === 'if_var' || s.type === 'else_block') uiCondDepth++;
           return level;
         });
 
@@ -3327,6 +3372,7 @@
                   <button onclick="app.addStep('scroll')" style="background:#fdf4ff; border-color:#e879f9;">↕️ Rolar Tela</button>
                   <button onclick="app.addStep('click_text')" style="background:#fdf4ff; border-color:#c084fc;">🔎 Clicar Texto</button>
                   <button onclick="app.addStep('if_text')" style="background:#eff6ff; border-color:#93c5fd;">🔍 Se texto</button>
+                  <button onclick="app.addStep('if_var')" style="background:#eff6ff; border-color:#93c5fd;">📊 Se variável</button>
                   <button onclick="app.addStep('else_block')" style="background:#eff6ff; border-color:#93c5fd;">↪️ Senão</button>
                   <button onclick="app.addStep('endif')" style="background:#eff6ff; border-color:#93c5fd;">🏁 Fim Se</button>
                 </div>
