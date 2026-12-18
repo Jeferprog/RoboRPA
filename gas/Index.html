@@ -300,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.12.0',
+      VERSION: '2.13.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -1061,7 +1061,56 @@
 
         const hasTotp = script.steps.some(s => s.type === 'totp');
         if (hasTotp) {
-          vbs += `Dim totpCmd, totpExec, totpCode\n`;
+          const totpCsSource = [
+            "using System;",
+            "using System.Collections.Generic;",
+            "using System.Security.Cryptography;",
+            "class RoboTotp {",
+            "  static int Main(string[] a) {",
+            "    try {",
+            "      string map = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\";",
+            "      string s = (a.Length > 0 ? a[0] : \"\").ToUpperInvariant();",
+            "      List<byte> key = new List<byte>();",
+            "      int buf = 0, bits = 0;",
+            "      foreach (char c in s) {",
+            "        int v = map.IndexOf(c);",
+            "        if (v < 0) continue;",
+            "        buf = ((buf << 5) | v) & 0xFFFF;",
+            "        bits += 5;",
+            "        if (bits >= 8) { bits -= 8; key.Add((byte)((buf >> bits) & 0xFF)); }",
+            "      }",
+            "      if (key.Count == 0) return -2;",
+            "      long t = (long)Math.Floor((DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds / 30);",
+            "      byte[] msg = BitConverter.GetBytes(t);",
+            "      if (BitConverter.IsLittleEndian) Array.Reverse(msg);",
+            "      byte[] h;",
+            "      using (HMACSHA1 hmac = new HMACSHA1(key.ToArray())) h = hmac.ComputeHash(msg);",
+            "      int off = h[h.Length - 1] & 0x0F;",
+            "      int code = ((h[off] & 0x7F) << 24) | (h[off + 1] << 16) | (h[off + 2] << 8) | h[off + 3];",
+            "      return code % 1000000;",
+            "    } catch { return -1; }",
+            "  }",
+            "}"
+          ];
+          vbs += `\n' --- Helper de TOTP (compilado via csc.exe, sem PowerShell) ---\n`;
+          vbs += `Dim totpExe, totpCsc, totpCs, totpW, totpRet, totpCode\n`;
+          vbs += `Set totpFso = CreateObject("Scripting.FileSystemObject")\n`;
+          vbs += `totpExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_totp.exe"\n`;
+          vbs += `If Not totpFso.FileExists(totpExe) Then\n`;
+          vbs += `  totpCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"\n`;
+          vbs += `  If Not totpFso.FileExists(totpCsc) Then totpCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe"\n`;
+          vbs += `  If Not totpFso.FileExists(totpCsc) Then\n`;
+          vbs += `    MsgBox "csc.exe nao encontrado. O codigo TOTP nao sera gerado.", 48, "Aviso"\n`;
+          vbs += `  Else\n`;
+          vbs += `    totpCs = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_totp.cs"\n`;
+          vbs += `    Set totpW = totpFso.CreateTextFile(totpCs, True)\n`;
+          for (const csLine of totpCsSource) vbs += '    totpW.WriteLine "' + csLine.replace(/"/g, '""') + '"\n';
+          vbs += `    totpW.Close\n`;
+          vbs += `    WshShell.Run """" & totpCsc & """ /nologo /out:""" & totpExe & """ """ & totpCs & """", 0, True\n`;
+          vbs += `    If Not totpFso.FileExists(totpExe) Then MsgBox "Falha ao compilar o helper de TOTP.", 48, "Aviso"\n`;
+          vbs += `    If totpFso.FileExists(totpCs) Then totpFso.DeleteFile totpCs\n`;
+          vbs += `  End If\n`;
+          vbs += `End If\n`;
         }
 
         const hasClickText = script.steps.some(s => s.type === 'click_text');
@@ -1586,53 +1635,16 @@
             }
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           } else if (step.type === 'totp') {
-            const secret = (step.value || '').replace(/\s/g, '').toUpperCase();
-            const psLines = [
-              "$ErrorActionPreference = 'Stop'",
-              "try {",
-              "  $b32 = '" + secret + "'",
-              "  $map = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'",
-              "  $bits = ''",
-              "  foreach ($c in $b32.ToCharArray()) {",
-              "    $i = $map.IndexOf([char]::ToUpper($c))",
-              "    if ($i -ge 0) { $bits += [Convert]::ToString($i, 2).PadLeft(5, '0') }",
-              "  }",
-              "  $bytes = @()",
-              "  for ($i = 0; $i + 8 -le $bits.Length; $i += 8) {",
-              "    $bytes += [Convert]::ToByte($bits.Substring($i, 8), 2)",
-              "  }",
-              "  [byte[]]$key = $bytes",
-              "  $epoch = [long][math]::Floor(([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds / 30)",
-              "  $tb = [BitConverter]::GetBytes($epoch)",
-              "  [Array]::Reverse($tb)",
-              "  $hmac = New-Object System.Security.Cryptography.HMACSHA1",
-              "  $hmac.Key = $key",
-              "  $hash = $hmac.ComputeHash($tb)",
-              "  $off = $hash[$hash.Length - 1] -band 0x0F",
-              "  $code = (($hash[$off] -band 0x7F) -shl 24) -bor (($hash[$off+1] -band 0xFF) -shl 16) -bor (($hash[$off+2] -band 0xFF) -shl 8) -bor ($hash[$off+3] -band 0xFF)",
-              "  Write-Output (($code % 1000000).ToString('D6'))",
-              "} catch {",
-              "  Write-Output ('TOTP_ERR:' + $_.Exception.Message)",
-              "}"
-            ].join("\r\n");
-            // Encode as UTF-16LE Base64 for -EncodedCommand (avoids all escaping)
-            let utf16 = '';
-            for (let ci = 0; ci < psLines.length; ci++) {
-              const ch = psLines.charCodeAt(ci);
-              utf16 += String.fromCharCode(ch & 0xFF) + String.fromCharCode((ch >> 8) & 0xFF);
-            }
-            const psEncoded = btoa(utf16);
-
+            const secret = (step.value || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
             vbs += `${indent}' ${step.description || 'Gerar e digitar código TOTP'}\n`;
-            vbs += `${indent}Set totpFso = CreateObject("Scripting.FileSystemObject")\n`;
-            vbs += `${indent}totpOutFile = totpFso.GetSpecialFolder(2) & "\\totp_rpa_out.txt"\n`;
-            vbs += `${indent}WshShell.Run "cmd /c powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${psEncoded} > """ & totpOutFile & """", 0, True\n`;
-            vbs += `${indent}Set totpF = totpFso.OpenTextFile(totpOutFile, 1)\n`;
-            vbs += `${indent}totpCode = Replace(Replace(Trim(totpF.ReadAll()), vbCr, ""), vbLf, "")\n`;
-            vbs += `${indent}totpF.Close\n`;
-            vbs += `${indent}totpFso.DeleteFile totpOutFile\n`;
-            vbs += `${indent}If Len(totpCode) = 6 And IsNumeric(totpCode) Then\n`;
+            vbs += `${indent}totpCode = ""\n`;
+            vbs += `${indent}totpRet = -3\n`;
+            vbs += `${indent}If totpFso.FileExists(totpExe) Then totpRet = WshShell.Run("""" & totpExe & """ ${secret}", 0, True)\n`;
+            vbs += `${indent}If totpRet >= 0 And totpRet <= 999999 Then totpCode = Right("000000" & totpRet, 6)\n`;
+            vbs += `${indent}If totpCode <> "" Then\n`;
             vbs += `${indent}  WshShell.SendKeys totpCode\n`;
+            vbs += `${indent}Else\n`;
+            vbs += `${indent}  WshShell.Popup "TOTP: não foi possível gerar o código (retorno " & totpRet & ").", 5, "Cresol RPA", 48\n`;
             vbs += `${indent}End If\n`;
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           } else if (step.type === 'if_text') {
