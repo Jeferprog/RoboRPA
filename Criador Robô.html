@@ -300,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.13.0',
+      VERSION: '2.14.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -611,7 +611,7 @@
       // Funções de Passos
       addStep(type) {
         // Adiciona o novo passo na posição selecionada pelo usuário
-        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', click_text:'', scroll:'5', if_text:'', if_var:'sim', else_block:'', endif:'' };
+        const defaults = { wait:'1000', key:'Tab', combo:'Tab', run:'calc.exe', site:'https://www.cresol.com.br', focus:'Mozilla Firefox', anchor:'1', totp:'', click:'', click_text:'', scroll:'5', if_text:'', if_var:'sim', read_screen:'Saldo disponível', result:'Efetivado', next_row:'', else_block:'', endif:'' };
         const step = { id: this.generateId(), type, value: defaults[type] || '', description:'' };
         if (type === 'combo') { step.ctrl = false; step.alt = true; step.shift = false; }
         if (type === 'click') { step.clickX = '500'; step.clickY = '300'; step.clickType = 'single'; }
@@ -619,6 +619,8 @@
         if (type === 'scroll') { step.scrollDir = 'down'; step.scrollX = ''; step.scrollY = ''; }
         if (type === 'if_text') { step.description = 'Se texto na tela'; }
         if (type === 'if_var') { const v0 = (this.editingScript.variables || [])[0]; step.varId = v0 ? v0.id : ''; step.operator = 'eq'; }
+        if (type === 'read_screen') { const vr = (this.editingScript.variables || []).find(v => /saldo/i.test(v.name)); step.varId = vr ? vr.id : ''; step.readWhere = 'right'; }
+        if (type === 'result') { step.skipNext = false; }
         if (type === 'else_block') { step.description = 'Senão'; }
         if (type === 'endif') { step.description = 'Fim Se'; }
         // Insere no ponto escolhido pelo usuário (padrão: topo). Avança o ponto para manter a ordem.
@@ -648,7 +650,7 @@
         const s = this.editingScript.steps.find(x => x.id === id);
         if (s) s[field] = value;
         // Re-renderiza só quando muda algo que afeta o layout/prévia (não ao digitar descrição/pausa).
-        if (field === 'type' || (field === 'value' && s.type === 'key') || (s.type === 'combo' && field !== 'description' && field !== 'pause') || (s.type === 'if_var' && field !== 'description')) this.renderCreator();
+        if (field === 'type' || (field === 'value' && s.type === 'key') || (s.type === 'combo' && field !== 'description' && field !== 'pause') || (['if_var', 'read_screen', 'result'].includes(s.type) && field !== 'description')) this.renderCreator();
       },
       moveStep(index, dir) {
         // dir: -1 (sobe na tela, vai para índice menor), 1 (desce na tela, vai para índice maior)
@@ -721,20 +723,53 @@
           scroll: { icon: '↕️', label: 'Rolar Tela', color: '#fdf4ff', border: '#e879f9' },
           if_text: { icon: '🔍', label: 'Se texto', color: '#eff6ff', border: '#93c5fd' },
           if_var: { icon: '📊', label: 'Se variável', color: '#eff6ff', border: '#93c5fd' },
+          read_screen: { icon: '👁️', label: 'Ler da Tela', color: '#f0fdf4', border: '#86efac' },
+          result: { icon: '📝', label: 'Registrar Resultado', color: '#f0fdf4', border: '#86efac' },
+          next_row: { icon: '⏭️', label: 'Próxima Linha', color: '#fef2f2', border: '#fca5a5' },
           else_block: { icon: '↪️', label: 'Senão', color: '#eff6ff', border: '#93c5fd' },
           endif: { icon: '🏁', label: 'Fim Se', color: '#eff6ff', border: '#93c5fd' }
         };
         return map[type] || { icon: '❓', label: type, color: '#f3f4f6', border: '#d1d5db' };
       },
       ifVarOps() {
-        return { eq: 'for igual a', neq: 'for diferente de', contains: 'contiver', empty: 'estiver vazia', notempty: 'estiver preenchida' };
+        return { eq: 'for igual a', neq: 'for diferente de', contains: 'contiver', empty: 'estiver vazia', notempty: 'estiver preenchida',
+          gte: 'for maior ou igual a (número)', gt: 'for maior que (número)', lte: 'for menor ou igual a (número)', lt: 'for menor que (número)' };
+      },
+      appendVarToStep(stepId, varId) {
+        const st = this.editingScript && this.editingScript.steps.find(x => x.id === stepId);
+        if (!st) return;
+        st.value = (st.value || '') + '{{' + varId + '}}';
+        this.renderCreator();
+      },
+      // Baixa um .vbs curto que lê a tela como o passo "Ler da Tela" faria e abre o resultado no Bloco de Notas
+      downloadReadTest(stepId) {
+        const st = this.editingScript && this.editingScript.steps.find(x => x.id === stepId);
+        if (!st) return;
+        const tmp = { id: '__readtest', name: 'teste_leitura', description: 'Teste do passo Ler da Tela', variables: [],
+          steps: [{ id: 'readtest', type: 'ocr_test', value: st.value || '', readWhere: st.readWhere === 'below' ? 'below' : 'right', description: '' }] };
+        const saved = [this.debugMode, this.unattendedMode];
+        this.debugMode = false; this.unattendedMode = false;
+        try { this.downloadVBS(null, tmp); } finally { this.debugMode = saved[0]; this.unattendedMode = saved[1]; }
+      },
+      ifVarNumeric(op) {
+        return ['gte', 'gt', 'lte', 'lt'].includes(op);
       },
       ifVarText(step, script) {
         const vars = ((script || this.editingScript) || {}).variables || [];
         const v = vars.find(x => x.id === step.varId);
         const op = step.operator || 'eq';
         const needsValue = op !== 'empty' && op !== 'notempty';
-        return 'Se ' + (v ? v.name : '(variável?)') + ' ' + this.ifVarOps()[op] + (needsValue ? ' "' + (step.value || '') + '"' : '');
+        const opTxt = (this.ifVarOps()[op] || op).replace(' (número)', '');
+        let rhs = '';
+        if (needsValue) {
+          const cv = this.ifVarNumeric(op) && step.cmpVarId ? vars.find(x => x.id === step.cmpVarId) : null;
+          rhs = cv ? ' ' + cv.name : this.ifVarNumeric(op) ? ' ' + (step.value || '0') : ' "' + (step.value || '') + '"';
+        }
+        return 'Se ' + (v ? v.name : '(variável?)') + ' ' + opTxt + rhs;
+      },
+      varName(varId, script) {
+        const v = (((script || this.editingScript) || {}).variables || []).find(x => x.id === varId);
+        return v ? v.name : '(variável?)';
       },
       stepSummary(step) {
         if (step.description) return step.description;
@@ -753,6 +788,9 @@
           case 'scroll': return 'Rolar ' + (step.scrollDir === 'up' ? 'para cima' : 'para baixo') + ' ' + (parseInt(step.value) || 0) + 'x';
           case 'if_text': return 'Se: "' + (step.value || '...') + '"';
           case 'if_var': return this.ifVarText(step);
+          case 'read_screen': return 'Ler "' + (step.value || '...').substring(0, 20) + '" → ' + this.varName(step.varId);
+          case 'result': { const rv = (step.value || '').replace(/\{\{([^}]+)\}\}/g, (m, id) => '[' + this.varName(id) + ']'); return 'Resultado: "' + rv.substring(0, 30) + (rv.length > 30 ? '…' : '') + '"' + (step.skipNext ? ' e pular' : ''); }
+          case 'next_row': return 'Pular para a próxima linha';
           case 'else_block': return 'Senão';
           case 'endif': return 'Fim Se';
           default: return step.type;
@@ -841,14 +879,44 @@
             '<div class="inspector-section"><label>Condição</label><select onchange="app.updateStep(\'' + s.id + '\', \'operator\', this.value)">' +
               Object.keys(ivOps).map(k => '<option value="' + k + '"' + (k === ivOp ? ' selected' : '') + '>' + ivOps[k] + '</option>').join('') +
             '</select></div>' +
-            (ivOp === 'empty' || ivOp === 'notempty' ? '' : '<div class="inspector-section"><label>Valor</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: sim"></div>') +
-            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Compara o valor da variável na linha atual da planilha. Ignora maiúsculas e espaços nas pontas. Feche com "Fim Se" (o "Senão" é opcional).' + (ivVars.length ? '' : '<br><b>Crie antes uma variável com o mesmo nome da coluna.</b>') + '</div>';
+            (this.ifVarNumeric(ivOp) ? '<div class="inspector-section"><label>Comparar com</label><select onchange="app.updateStep(\'' + s.id + '\', \'cmpVarId\', this.value)">' +
+                '<option value=""' + (ivVars.some(v => v.id === s.cmpVarId) ? '' : ' selected') + '>um número digitado</option>' +
+                ivVars.filter(v => v.id !== s.varId).map(v => '<option value="' + v.id + '"' + (v.id === s.cmpVarId ? ' selected' : '') + '>a variável ' + v.name.replace(/</g, '&lt;') + '</option>').join('') +
+              '</select></div>' : '') +
+            (ivOp === 'empty' || ivOp === 'notempty' || (this.ifVarNumeric(ivOp) && ivVars.some(v => v.id === s.cmpVarId)) ? '' : '<div class="inspector-section"><label>' + (this.ifVarNumeric(ivOp) ? 'Número' : 'Valor') + '</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="' + (this.ifVarNumeric(ivOp) ? 'Ex: 150,00' : 'Ex: sim') + '"></div>') +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">' +
+              (this.ifVarNumeric(ivOp)
+                ? 'Compara como <b>número em reais</b> (aceita "R$ 1.234,56"). Se algum dos dois lados não for um número válido, a condição é tratada como <b>não atendida</b>: use antes um "Se variável … estiver vazia" para tratar a falha de leitura.'
+                : 'Compara o valor da variável na linha atual da planilha. Ignora maiúsculas e espaços nas pontas.') +
+              ' Feche com "Fim Se" (o "Senão" é opcional).' + (ivVars.length ? '' : '<br><b>Crie antes uma variável com o mesmo nome da coluna.</b>') + '</div>';
+        } else if (s.type === 'read_screen') {
+          const rsVars = this.editingScript.variables || [];
+          inputHtml = '<div class="inspector-section"><label>Rótulo que aparece na tela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: Saldo disponível"></div>' +
+            '<div class="inspector-section"><label>Onde está o valor</label><select onchange="app.updateStep(\'' + s.id + '\', \'readWhere\', this.value)">' +
+              '<option value="right"' + (s.readWhere !== 'below' ? ' selected' : '') + '>À direita do rótulo (mesma linha)</option>' +
+              '<option value="below"' + (s.readWhere === 'below' ? ' selected' : '') + '>Logo abaixo do rótulo</option>' +
+            '</select></div>' +
+            '<div class="inspector-section"><label>Guardar na variável</label><select onchange="app.updateStep(\'' + s.id + '\', \'varId\', this.value)">' +
+              (rsVars.some(v => v.id === s.varId) ? '' : '<option value="" selected>(selecione)</option>') +
+              rsVars.map(v => '<option value="' + v.id + '"' + (v.id === s.varId ? ' selected' : '') + '>' + v.name.replace(/</g, '&lt;') + '</option>').join('') +
+            '</select></div>' +
+            '<div style="display:flex; gap:6px; margin-top:8px;"><button class="btn-outline" onclick="app.downloadReadTest(\'' + s.id + '\')" style="font-size:11px; padding:4px 10px; color:#15803d; border-color:#86efac;">🧪 Baixar teste de leitura</button></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px; margin-top:8px;">Lê a tela por OCR, acha o rótulo e guarda o <b>número</b> que está ao lado dele (ex.: "R$ 1.234,56"). Tenta por até 4 vezes. Se não achar o rótulo ou o número, a variável fica <b>vazia</b>: trate isso com "Se variável … estiver vazia" (ex.: registrar "erro de leitura").' +
+              (rsVars.length ? '' : '<br><b>Crie antes uma variável (ex.: Saldo) na seção de variáveis.</b>') + '</div>';
+        } else if (s.type === 'result') {
+          const rrVars = this.editingScript.variables || [];
+          inputHtml = '<div class="inspector-section"><label>Resultado desta linha</label><input type="text" id="result-input-' + s.id + '" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: Efetivado"></div>' +
+            (rrVars.length ? '<div style="display:flex; flex-wrap:wrap; gap:4px; margin:-4px 0 8px;">' + rrVars.map(v => '<button class="btn-outline" onclick="app.appendVarToStep(\'' + s.id + '\', \'' + v.id + '\')" style="font-size:10px; padding:2px 8px;">+ ' + v.name.replace(/</g, '&lt;') + '</button>').join('') + '</div>' : '') +
+            '<div class="inspector-section"><label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" style="width:auto;"' + (s.skipNext ? ' checked' : '') + ' onchange="app.updateStep(\'' + s.id + '\', \'skipNext\', this.checked)"> E pular para a próxima linha</label></div>' +
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Anota o resultado da linha atual. Ao terminar cada linha, o robô grava uma cópia dela com as colunas <b>Resultado</b> e <b>Horário</b> em <b>&lt;planilha&gt;_resultado_AAAAMMDD_HHMM.csv</b>, na mesma pasta da planilha (a original não é alterada). Se dois "Registrar" rodarem na mesma linha, vale o último.</div>';
+        } else if (s.type === 'next_row') {
+          inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Para de executar os passos desta linha e vai direto para a <b>próxima linha da planilha</b> (ou o próximo ciclo). O resultado anotado é gravado antes de pular. Use dentro de um "Se", ex.: Se Saldo &lt; Valor → Registrar "Falta de saldo" → Próxima Linha.</div>';
         } else if (s.type === 'else_block') {
           inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Os passos abaixo até "Fim Se" executam quando a condição do "Se" NÃO for atendida.</div>';
         } else if (s.type === 'endif') {
           inputHtml = '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Encerra o bloco condicional. Todo "Se texto" ou "Se variável" precisa de um "Fim Se".</div>';
         }
-        const pauseHtml = !['wait','if_text','if_var','else_block','endif'].includes(s.type) ?
+        const pauseHtml = !['wait','if_text','if_var','read_screen','result','next_row','else_block','endif'].includes(s.type) ?
           '<div class="inspector-section"><label>Pausa após ação</label><div style="display:flex; align-items:center; gap:8px;"><input type="number" min="0" step="0.1" value="' + this.msToSec(this.stepPause(s)) + '" onchange="app.updateStepSeconds(\'' + s.id + '\', \'pause\', this.value)" style="width:90px;"><span style="font-size:12px; color:#6b7280;">segundos</span></div></div>' : '';
         return '<div class="inspector-header"><div class="step-badge-lg" style="background:' + badge.color + '; border:1px solid ' + badge.border + ';">' + badge.icon + '</div><div><div style="font-size:16px; font-weight:700; color:var(--on-surface);">Passo #' + (idx + 1) + '</div><div style="font-size:12px; color:var(--on-surface-variant);">' + badge.label + '</div></div></div>' +
           '<div class="inspector-section"><label>Descrição</label><input type="text" value="' + (s.description || '').replace(/"/g, '&quot;') + '" oninput="app.updateStep(\'' + s.id + '\', \'description\', this.value)" placeholder="Ex: Clica no botão"></div>' +
@@ -1004,6 +1072,22 @@
       },
 
       // WScript lê VBS sem BOM como ANSI; UTF-16LE com BOM preserva acentos
+      // Converte "texto {{VAR}}" numa expressão VBScript ("texto " & VAR). sendKeys=true escapa + ^ % ~ ( ) { }
+      textToVbsExpr(text, script, sendKeys) {
+        const parts = (text || '').split(/\{\{([^}]+)\}\}/);
+        const esc = (t) => sendKeys ? this.escapeVBSText(t) : this.escapeVBSString(t);
+        const out = [];
+        for (let i = 0; i < parts.length; i++) {
+          if (i % 2 === 0) {
+            if (parts[i] !== '') out.push('"' + esc(parts[i]) + '"');
+          } else if ((script.variables || []).some(v => v.id === parts[i])) {
+            out.push(parts[i]);
+          } else {
+            out.push('"' + esc('{{' + parts[i] + '}}') + '"');
+          }
+        }
+        return out.length ? out.join(' & ') : '""';
+      },
       vbsBlob(text) {
         const bytes = new Uint8Array(2 + text.length * 2);
         bytes[0] = 0xFF; bytes[1] = 0xFE;
@@ -1016,8 +1100,8 @@
       },
 
       // Baixar VBS
-      downloadVBS(id) {
-        const script = this.scripts.find(s => s.id === id);
+      downloadVBS(id, scriptOverride) {
+        const script = scriptOverride || this.scripts.find(s => s.id === id);
         if (!script) return;
         const debug = this.debugMode;
 
@@ -1115,7 +1199,8 @@
 
         const hasClickText = script.steps.some(s => s.type === 'click_text');
         const hasIfText = script.steps.some(s => s.type === 'if_text');
-        const hasOcr = hasClickText || hasIfText;
+        const hasReadScreen = script.steps.some(s => s.type === 'read_screen' || s.type === 'ocr_test');
+        const hasOcr = hasClickText || hasIfText || hasReadScreen;
         const hasClick = script.steps.some(s => s.type === 'click' || s.type === 'scroll') || hasClickText;
         if (hasClick) {
           vbs += `\n' --- Helper de Clique do Mouse (compilado via csc.exe) ---\n`;
@@ -1160,7 +1245,8 @@
         if (hasOcr) {
           vbs += `\n' --- Helper de OCR (compilado via csc.exe com WinRT) ---\n`;
           vbs += `Dim ocrExe, ocrCsFile, ocrCsc, ocrOutFile, ocrText, ocrF2\n`;
-          vbs += `ocrExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr3.exe"\n`;
+          if (hasReadScreen) vbs += `Dim rdOutFile, rdText, rdTry\n`;
+          vbs += `ocrExe = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr4.exe"\n`;
           if (!hasClick) vbs += `Set clickFso = CreateObject("Scripting.FileSystemObject")\n`;
           vbs += `If Not clickFso.FileExists(ocrExe) Then\n`;
           vbs += `  ocrCsc = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"\n`;
@@ -1170,7 +1256,7 @@
           vbs += `  If Not clickFso.FileExists(ocrCsc) Then\n`;
           vbs += `    MsgBox "csc.exe nao encontrado. OCR nao funcionara.", 48, "Aviso"\n`;
           vbs += `  Else\n`;
-          vbs += `    ocrCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr3.cs"\n`;
+          vbs += `    ocrCsFile = WshShell.ExpandEnvironmentStrings("%TEMP%") & "\\roborpa_ocr4.cs"\n`;
           vbs += `    Dim ocrWinMd, ocrRuntimeDll, ocrNetDir, ocrExtraRefs, ocrRefName, ocrRefPath\n`;
           vbs += `    ocrNetDir = clickFso.GetParentFolderName(ocrCsc)\n`;
           vbs += `    ocrWinMd = WshShell.ExpandEnvironmentStrings("%SystemRoot%") & "\\System32\\WinMetadata"\n`;
@@ -1194,8 +1280,9 @@
             "using Windows.Graphics.Imaging;",
             "using Windows.Media.Ocr;",
             "using Windows.Storage;",
-            "class OWord { public string N; public double X, Y, W, H; }",
+            "class OWord { public string N; public string T; public double X, Y, W, H; }",
             "class OLine { public string Text; public List<OWord> Words = new List<OWord>(); }",
+            "class OMatch { public OLine Ln; public int I, J; }",
             "class RoboOcr {",
             "  [DllImport(\"user32.dll\")] static extern bool SetProcessDPIAware();",
             "  [DllImport(\"user32.dll\")] static extern int GetSystemMetrics(int i);",
@@ -1244,6 +1331,7 @@
             "      foreach (OcrWord ow in ol.Words) {",
             "        var r = ow.BoundingRect;",
             "        OWord w = new OWord();",
+            "        w.T = ow.Text;",
             "        w.N = Norm(ow.Text);",
             "        w.X = (src.X + r.X * kx) / scale;",
             "        w.Y = (src.Y + r.Y * ky) / scale;",
@@ -1262,23 +1350,39 @@
             "    for (int i = 0; i < n; i++) r.Add((int)Math.Round((double)(total - tile) * i / (n - 1)));",
             "    return r;",
             "  }",
-            "  static string Center(OLine ln, int i, int j) {",
-            "    OWord a = ln.Words[i], b = ln.Words[j];",
+            "  static List<OLine> PassZoom(Bitmap full, int pw, int ph, double maxDim) {",
+            "    int tile = (int)(maxDim / 2);",
+            "    List<OLine> p2 = new List<OLine>();",
+            "    foreach (int x in Starts(pw, tile, 200)) {",
+            "      foreach (int y in Starts(ph, tile, 200)) {",
+            "        p2.AddRange(Recognize(full, new Rectangle(x, y, Math.Min(tile, pw), Math.Min(tile, ph)), 2.0));",
+            "      }",
+            "    }",
+            "    return p2;",
+            "  }",
+            "  static string Center(OMatch m) {",
+            "    OWord a = m.Ln.Words[m.I], b = m.Ln.Words[m.J];",
             "    int cx = (int)((a.X + b.X + b.W) / 2);",
             "    int cy = (int)(a.Y + a.H / 2);",
             "    return cx + \",\" + cy;",
             "  }",
-            "  static string FindExact(List<OLine> lines, string target) {",
+            "  static OMatch MakeMatch(OLine ln, int i, int j) {",
+            "    OMatch m = new OMatch();",
+            "    m.Ln = ln; m.I = i; m.J = j;",
+            "    return m;",
+            "  }",
+            "  static OMatch FindExact(List<OLine> lines, string target) {",
+            "    if (lines == null) return null;",
             "    foreach (OLine ln in lines) {",
             "      for (int j = 0; j < ln.Words.Count; j++) {",
             "        string combo = \"\";",
             "        for (int i = j; i >= 0; i--) {",
             "          combo = ln.Words[i].N + combo;",
-            "          if (combo.Contains(target)) return Center(ln, i, j);",
+            "          if (combo.Contains(target)) return MakeMatch(ln, i, j);",
             "        }",
             "      }",
             "    }",
-            "    return \"\";",
+            "    return null;",
             "  }",
             "  static int ApproxDist(string text, string pat) {",
             "    int m = pat.Length;",
@@ -1296,23 +1400,88 @@
             "    }",
             "    return best;",
             "  }",
-            "  static string FindFuzzy(List<OLine> lines, string target, out int bestD) {",
+            "  static OMatch FindFuzzy(List<OLine> lines, string target, out int bestD) {",
             "    bestD = int.MaxValue;",
             "    int bestSpan = int.MaxValue;",
-            "    string best = \"\";",
+            "    OMatch best = null;",
             "    foreach (OLine ln in lines) {",
             "      for (int i = 0; i < ln.Words.Count; i++) {",
             "        string combo = \"\";",
             "        for (int j = i; j < ln.Words.Count && j < i + 6; j++) {",
             "          combo += ln.Words[j].N;",
             "          int d = ApproxDist(combo, target);",
-            "          if (d < bestD || (d == bestD && j - i < bestSpan)) { bestD = d; bestSpan = j - i; best = Center(ln, i, j); }",
+            "          if (d < bestD || (d == bestD && j - i < bestSpan)) { bestD = d; bestSpan = j - i; best = MakeMatch(ln, i, j); }",
             "        }",
             "      }",
             "    }",
             "    return best;",
             "  }",
+            "  static bool HasDigit(string s) {",
+            "    foreach (char c in s) if (char.IsDigit(c)) return true;",
+            "    return false;",
+            "  }",
+            "  static bool IsNumberPiece(string s) {",
+            "    if (s.Length == 0) return false;",
+            "    foreach (char c in s) if (!char.IsDigit(c) && c != '.' && c != ',' && c != '-') return false;",
+            "    return true;",
+            "  }",
+            "  static string ReadNear(List<OLine> lines, OMatch m, string where) {",
+            "    OWord a = m.Ln.Words[m.I], b = m.Ln.Words[m.J];",
+            "    double lx1 = a.X, lx2 = b.X + b.W;",
+            "    double lh = Math.Max(a.H, b.H);",
+            "    double lcy = a.Y + a.H / 2;",
+            "    List<OWord> cand = new List<OWord>();",
+            "    foreach (OLine ln in lines) {",
+            "      for (int k = 0; k < ln.Words.Count; k++) {",
+            "        if (ln == m.Ln && k >= m.I && k <= m.J) continue;",
+            "        OWord w = ln.Words[k];",
+            "        double cy = w.Y + w.H / 2;",
+            "        if (where == \"below\") {",
+            "          if (cy <= lcy + lh * 0.6 || cy > lcy + lh * 5) continue;",
+            "          if (w.X + w.W < lx1 - lh * 2 || w.X > lx2 + lh * 2) continue;",
+            "        } else {",
+            "          if (Math.Abs(cy - lcy) > lh * 0.6) continue;",
+            "          if (w.X < lx2 - 1) continue;",
+            "        }",
+            "        cand.Add(w);",
+            "      }",
+            "    }",
+            "    if (where == \"below\") {",
+            "      double top = double.MaxValue;",
+            "      foreach (OWord w in cand) if (HasDigit(w.T) && w.Y + w.H / 2 < top) top = w.Y + w.H / 2;",
+            "      cand = cand.FindAll(w => Math.Abs(w.Y + w.H / 2 - top) < lh * 0.6);",
+            "    }",
+            "    cand.Sort((p, q) => p.X.CompareTo(q.X));",
+            "    List<OWord> uniq = new List<OWord>();",
+            "    foreach (OWord w in cand) {",
+            "      bool dup = false;",
+            "      foreach (OWord u in uniq) if (Math.Abs(u.X - w.X) < w.H * 0.5 && Math.Abs(u.Y - w.Y) < w.H * 0.5) { dup = true; break; }",
+            "      if (!dup) uniq.Add(w);",
+            "    }",
+            "    StringBuilder val = new StringBuilder();",
+            "    double lastRight = 0;",
+            "    for (int k = 0; k < uniq.Count; k++) {",
+            "      string t = uniq[k].T.Replace(\"R$\", \"\").Replace(\"r$\", \"\");",
+            "      if (val.Length == 0) {",
+            "        if (!HasDigit(t)) continue;",
+            "        if (!IsNumberPiece(t)) {",
+            "          if (t.Contains(\"/\") || t.Contains(\":\")) continue;",
+            "          return \"NO_VALUE\";",
+            "        }",
+            "        if (k > 0 && uniq[k - 1].T.Trim() == \"-\" && uniq[k].X - (uniq[k - 1].X + uniq[k - 1].W) < lh * 1.5) val.Append(\"-\");",
+            "        val.Append(t);",
+            "        lastRight = uniq[k].X + uniq[k].W;",
+            "      } else {",
+            "        if (uniq[k].X - lastRight > lh * 1.5) break;",
+            "        if (!IsNumberPiece(t)) break;",
+            "        val.Append(t);",
+            "        lastRight = uniq[k].X + uniq[k].W;",
+            "      }",
+            "    }",
+            "    return val.Length == 0 ? \"NO_VALUE\" : val.ToString();",
+            "  }",
             "  static void AppendDump(StringBuilder sb, string title, List<OLine> lines) {",
+            "    if (lines == null) return;",
             "    sb.AppendLine(\"\");",
             "    sb.AppendLine(\"=== \" + title + \" ===\");",
             "    foreach (OLine ln in lines) {",
@@ -1323,6 +1492,8 @@
             "    string mode = a.Length > 0 ? a[0] : \"fulltext\";",
             "    string search = a.Length > 1 ? a[1] : \"\";",
             "    string outFile = a.Length > 2 ? a[2] : \"\";",
+            "    string where = a.Length > 3 ? a[3] : \"right\";",
+            "    bool reading = mode == \"read\" || mode == \"dumpread\";",
             "    try {",
             "      int lw = GetSystemMetrics(0);",
             "      SetProcessDPIAware();",
@@ -1332,53 +1503,68 @@
             "      if (engine == null) throw new Exception(\"Nenhum idioma de OCR instalado no Windows\");",
             "      double maxDim = OcrEngine.MaxImageDimension;",
             "      string target = Norm(search);",
-            "      StringBuilder dump = new StringBuilder();",
-            "      string hit = \"\", how = \"\";",
+            "      OMatch m = null;",
+            "      string how = \"\", value = \"\";",
+            "      List<OLine> p1 = null, p2 = null;",
             "      using (Bitmap full = new Bitmap(pw, ph)) {",
             "        using (Graphics g = Graphics.FromImage(full)) g.CopyFromScreen(0, 0, 0, 0, new Size(pw, ph));",
-            "        List<OLine> p1 = Recognize(full, new Rectangle(0, 0, pw, ph), Math.Min(1.0, maxDim / Math.Max(pw, ph)));",
             "        if (mode == \"fulltext\") {",
+            "          p1 = Recognize(full, new Rectangle(0, 0, pw, ph), Math.Min(1.0, maxDim / Math.Max(pw, ph)));",
             "          StringBuilder t = new StringBuilder();",
             "          foreach (OLine ln in p1) t.AppendLine(ln.Text);",
             "          Output(outFile, t.ToString());",
             "          return;",
             "        }",
-            "        AppendDump(dump, \"Leitura 1 (tela inteira)\", p1);",
-            "        if (target != \"\") hit = FindExact(p1, target);",
-            "        if (hit != \"\") how = \"exato, leitura 1\";",
-            "        List<OLine> all = new List<OLine>(p1);",
-            "        if (hit == \"\" && target != \"\") {",
-            "          int tile = (int)(maxDim / 2);",
-            "          List<OLine> p2 = new List<OLine>();",
-            "          foreach (int x in Starts(pw, tile, 200)) {",
-            "            foreach (int y in Starts(ph, tile, 200)) {",
-            "              p2.AddRange(Recognize(full, new Rectangle(x, y, Math.Min(tile, pw), Math.Min(tile, ph)), 2.0));",
-            "            }",
+            "        if (target != \"\") {",
+            "          if (reading) {",
+            "            p2 = PassZoom(full, pw, ph, maxDim);",
+            "            m = FindExact(p2, target);",
+            "            if (m != null) how = \"exato, leitura ampliada\";",
             "          }",
-            "          AppendDump(dump, \"Leitura 2 (ampliada 2x)\", p2);",
-            "          hit = FindExact(p2, target);",
-            "          if (hit != \"\") how = \"exato, leitura 2\";",
-            "          all.AddRange(p2);",
-            "        }",
-            "        if (hit == \"\" && target != \"\") {",
-            "          int d;",
-            "          string fz = FindFuzzy(all, target, out d);",
-            "          int tol = Math.Max(1, target.Length / 4);",
-            "          if (fz != \"\" && d <= tol) { hit = fz; how = \"aproximado, \" + d + \" letra(s) diferente(s)\"; }",
+            "          if (m == null) {",
+            "            p1 = Recognize(full, new Rectangle(0, 0, pw, ph), Math.Min(1.0, maxDim / Math.Max(pw, ph)));",
+            "            m = FindExact(p1, target);",
+            "            if (m != null) how = \"exato, leitura 1\";",
+            "          }",
+            "          if (m == null && p2 == null) {",
+            "            p2 = PassZoom(full, pw, ph, maxDim);",
+            "            m = FindExact(p2, target);",
+            "            if (m != null) how = \"exato, leitura 2 (ampliada)\";",
+            "          }",
+            "          if (m == null) {",
+            "            List<OLine> all = new List<OLine>(p1);",
+            "            all.AddRange(p2);",
+            "            int d;",
+            "            OMatch fz = FindFuzzy(all, target, out d);",
+            "            int tol = Math.Max(1, target.Length / 4);",
+            "            if (fz != null && d <= tol) { m = fz; how = \"aproximado, \" + d + \" letra(s) diferente(s)\"; }",
+            "          }",
+            "        } else {",
+            "          p1 = Recognize(full, new Rectangle(0, 0, pw, ph), Math.Min(1.0, maxDim / Math.Max(pw, ph)));",
             "        }",
             "      }",
-            "      if (mode == \"dump\") {",
-            "        string head = \"Resultado: \" + (hit == \"\" ? \"NAO ENCONTRADO\" : \"ENCONTRADO em \" + hit + \" (\" + how + \")\") + Environment.NewLine",
-            "          + \"Tela: \" + pw + \"x\" + ph + \" | escala Windows: \" + Math.Round(scale * 100) + \"% | busca: [\" + search + \"]\" + Environment.NewLine;",
+            "      if (m != null && reading) {",
+            "        List<OLine> src = (p2 != null && p2.Contains(m.Ln)) ? p2 : p1;",
+            "        value = ReadNear(src, m, where);",
+            "      }",
+            "      if (mode == \"dump\" || mode == \"dumpread\") {",
+            "        string head = \"Resultado: \" + (m == null ? \"NAO ENCONTRADO\" : \"ENCONTRADO em \" + Center(m) + \" (\" + how + \")\") + Environment.NewLine;",
+            "        if (reading) head += \"Valor lido \" + (where == \"below\" ? \"abaixo\" : \"a direita\") + \": \" + (m == null ? \"-\" : value == \"NO_VALUE\" ? \"NENHUM NUMERO\" : value) + Environment.NewLine;",
+            "        head += \"Tela: \" + pw + \"x\" + ph + \" | escala Windows: \" + Math.Round(scale * 100) + \"% | busca: [\" + search + \"]\" + Environment.NewLine;",
+            "        StringBuilder dump = new StringBuilder();",
+            "        AppendDump(dump, \"Leitura 1 (tela inteira)\", p1);",
+            "        AppendDump(dump, \"Leitura ampliada 2x\", p2);",
             "        Output(outFile, head + dump.ToString());",
+            "      } else if (mode == \"read\") {",
+            "        Output(outFile, m == null ? \"NOT_FOUND\" : value);",
             "      } else {",
-            "        Output(outFile, hit == \"\" ? \"NOT_FOUND\" : hit);",
+            "        Output(outFile, m == null ? \"NOT_FOUND\" : Center(m));",
             "      }",
             "    } catch (Exception ex) {",
             "      Output(outFile, \"ERROR:\" + ex.Message);",
             "    }",
             "  }",
-            "}"
+            "}",
           ];
           for (const csLine of ocrCsSource) vbs += '    ocrW.WriteLine "' + csLine.replace(/"/g, '""') + '"\n';
           vbs += `    ocrW.Close\n`;
@@ -1450,6 +1636,53 @@
           vbs += `End Function\n`;
         }
 
+        const hasNumCmp = script.steps.some(s => s.type === 'read_screen' || (s.type === 'if_var' && this.ifVarNumeric(s.operator)));
+        if (hasNumCmp) {
+          vbs += `\n' --- Números em reais: "R$ 1.234,56" -> 123456 centavos (Null se não for número) ---\n`;
+          vbs += `Function RoboCent(v, jaCentavos)\n`;
+          vbs += `  Dim s, neg, i, c, p, ip, fp\n`;
+          vbs += `  RoboCent = Null\n`;
+          vbs += `  If IsNull(v) Or IsEmpty(v) Then Exit Function\n`;
+          vbs += `  s = Trim(CStr(v))\n`;
+          vbs += `  s = Replace(Replace(Replace(s, "R$", ""), " ", ""), Chr(160), "")\n`;
+          vbs += `  neg = False\n`;
+          vbs += `  If Left(s, 1) = "-" Then neg = True : s = Mid(s, 2)\n`;
+          vbs += `  If Right(s, 1) = "-" Then neg = True : s = Left(s, Len(s) - 1)\n`;
+          vbs += `  If s = "" Then Exit Function\n`;
+          vbs += `  For i = 1 To Len(s)\n`;
+          vbs += `    c = Mid(s, i, 1)\n`;
+          vbs += `    If InStr("0123456789.,", c) = 0 Then Exit Function\n`;
+          vbs += `  Next\n`;
+          vbs += `  If jaCentavos Then\n`;
+          vbs += `    If InStr(s, ".") > 0 Or InStr(s, ",") > 0 Then Exit Function\n`;
+          vbs += `    RoboCent = CDbl(s)\n`;
+          vbs += `  Else\n`;
+          vbs += `    p = InStrRev(s, ",")\n`;
+          vbs += `    If InStrRev(s, ".") > p Then p = InStrRev(s, ".")\n`;
+          vbs += `    If p > 0 And Len(s) - p >= 1 And Len(s) - p <= 2 Then\n`;
+          vbs += `      ip = Left(s, p - 1) : fp = Mid(s, p + 1)\n`;
+          vbs += `      If Len(fp) = 1 Then fp = fp & "0"\n`;
+          vbs += `    Else\n`;
+          vbs += `      ip = s : fp = "00"\n`;
+          vbs += `    End If\n`;
+          vbs += `    ip = Replace(Replace(ip, ".", ""), ",", "")\n`;
+          vbs += `    If ip = "" Then ip = "0"\n`;
+          vbs += `    RoboCent = CDbl(ip) * 100 + CDbl(fp)\n`;
+          vbs += `  End If\n`;
+          vbs += `  If neg Then RoboCent = -RoboCent\n`;
+          vbs += `End Function\n`;
+          vbs += `\nFunction RoboCmp(a, b, op)\n`;
+          vbs += `  RoboCmp = False\n`;
+          vbs += `  If IsNull(a) Or IsNull(b) Then Exit Function\n`;
+          vbs += `  Select Case op\n`;
+          vbs += `    Case "gte": RoboCmp = (a >= b)\n`;
+          vbs += `    Case "gt": RoboCmp = (a > b)\n`;
+          vbs += `    Case "lte": RoboCmp = (a <= b)\n`;
+          vbs += `    Case "lt": RoboCmp = (a < b)\n`;
+          vbs += `  End Select\n`;
+          vbs += `End Function\n`;
+        }
+
         // --- Modo Depuração: log em arquivo + narração em voz ---
         if (debug) {
           vbs += `\n' --- Modo Depuração ---\n`;
@@ -1508,6 +1741,45 @@
         // Lógica de Fonte de Dados (Loop simples ou CSV)
         const hasCsv = script.csvConfig && script.csvConfig.enabled && script.csvConfig.filePath;
         const hasLoop = !hasCsv && script.loop && script.loop.enabled;
+        // "Registrar Resultado" grava cada linha num CSV à parte; "Próxima Linha" sai do bloco da linha
+        const hasResult = script.steps.some(s => s.type === 'result');
+        const hasRowBlock = hasResult || script.steps.some(s => s.type === 'next_row');
+        const resDelim = this.escapeVBSString((hasCsv && script.csvConfig.delimiter) || ';');
+        const resultSetup = (baseFileExpr, headerExpr) => {
+          let r = `' --- Arquivo de resultado (uma linha por registro processado) ---\n`;
+          r += `Dim roboResult, roboResFso, roboResPath\n`;
+          r += `Set roboResFso = CreateObject("Scripting.FileSystemObject")\n`;
+          r += `roboResPath = roboResFso.GetParentFolderName(${baseFileExpr}) & "\\" & roboResFso.GetBaseName(${baseFileExpr}) & "_resultado_" & Year(Now) & Right("0" & Month(Now), 2) & Right("0" & Day(Now), 2) & "_" & Right("0" & Hour(Now), 2) & Right("0" & Minute(Now), 2) & ".csv"\n`;
+          r += `RoboIniciaResultado ${headerExpr}\n`;
+          return r;
+        };
+        if (hasResult) {
+          vbs += `\nSub RoboIniciaResultado(cabecalho)\n`;
+          vbs += `  Dim f\n`;
+          vbs += `  On Error Resume Next\n`;
+          vbs += `  Set f = roboResFso.CreateTextFile(roboResPath, True)\n`;
+          vbs += `  If Err.Number <> 0 Then\n`;
+          vbs += `    Err.Clear\n`;
+          vbs += `    roboResPath = WshShell.SpecialFolders("Desktop") & "\\" & roboResFso.GetFileName(roboResPath)\n`;
+          vbs += `    Set f = roboResFso.CreateTextFile(roboResPath, True)\n`;
+          vbs += `  End If\n`;
+          vbs += `  If Err.Number <> 0 Then\n`;
+          vbs += `    MsgBox "Não consegui criar o arquivo de resultado:" & vbCrLf & roboResPath, 48, "Aviso"\n`;
+          vbs += `  Else\n`;
+          vbs += `    If cabecalho <> "" Then f.WriteLine cabecalho\n`;
+          vbs += `    f.Close\n`;
+          vbs += `  End If\n`;
+          vbs += `End Sub\n`;
+          vbs += `\nSub RoboGravaResultado(linha)\n`;
+          vbs += `  Dim f\n`;
+          vbs += `  On Error Resume Next\n`;
+          vbs += `  Set f = roboResFso.OpenTextFile(roboResPath, 8, True)\n`;
+          vbs += `  If Err.Number = 0 Then\n`;
+          vbs += `    f.WriteLine linha\n`;
+          vbs += `    f.Close\n`;
+          vbs += `  End If\n`;
+          vbs += `End Sub\n\n`;
+        }
 
         if (hasCsv) {
           const csvPath = this.escapeVBSString(script.csvConfig.filePath);
@@ -1525,6 +1797,7 @@
             vbs += `If Left(csvLine, 3) = Chr(239) & Chr(187) & Chr(191) Then csvLine = Mid(csvLine, 4)\n`;
             vbs += `csvHeaders = Split(csvLine, "${delim}")\n`;
           }
+          if (hasResult) vbs += resultSetup(`"${csvPath}"`, script.csvConfig.hasHeaders !== false ? `csvLine & "${delim}Resultado${delim}Horário"` : '""');
           vbs += `csvRow = 0\n`;
           vbs += `Do While Not csvFile.AtEndOfStream\n`;
           vbs += `  csvRow = csvRow + 1\n`;
@@ -1560,6 +1833,7 @@
           }
           if (debug) vbs += `  dbgLog.WriteLine "--- Linha CSV " & csvRow & " ---"\n`;
         } else if (hasLoop) {
+          if (hasResult) vbs += resultSetup('WScript.ScriptFullName', '"Ciclo;Resultado;Horário"');
           vbs += `Dim loopCount\n`;
           vbs += `For loopCount = 1 To ${script.loop.count}\n`;
           vbs += `  ' --- Início da Repetição (Ciclo ' & loopCount & ') ---\n`;
@@ -1569,11 +1843,16 @@
           }
         }
 
+        if (hasResult && !hasCsv && !hasLoop) vbs += resultSetup('WScript.ScriptFullName', '"Ciclo;Resultado;Horário"');
+        const loopIndent = (hasLoop || hasCsv) ? '  ' : '';
+        if (hasResult) vbs += `${loopIndent}roboResult = ""\n`;
+        if (hasRowBlock) vbs += `${loopIndent}Do ' bloco da linha: "Próxima Linha" pula daqui direto para o registro do resultado\n`;
+
         let condDepth = 0; // nesting depth for if_text/else_block/endif
         stepsToExecute.forEach(step => {
           // else_block and endif close the current If level before writing
           if (step.type === 'else_block' || step.type === 'endif') condDepth = Math.max(0, condDepth - 1);
-          let indent = ((hasLoop || hasCsv) ? '  ' : '') + '  '.repeat(condDepth);
+          let indent = loopIndent + (hasRowBlock ? '  ' : '') + '  '.repeat(condDepth);
 
           // Registro/narração antes de executar o passo (não rouba o foco da tela)
           const isStructural = ['else_block', 'endif'].includes(step.type);
@@ -1672,7 +1951,11 @@
               vbs += `${indent}If False Then ' variável não encontrada\n`;
             } else {
               const ivExpr = `LCase(Trim(CStr(${ivVar.id})))`;
-              const ivCond = ivOp === 'neq' ? `${ivExpr} <> "${ivVal}"`
+              const ivCent = (v) => `RoboCent(${v.id}, ${v.type === 'money' ? 'True' : 'False'})`;
+              const ivCmpVar = (script.variables || []).find(v => v.id === step.cmpVarId);
+              const ivCond = this.ifVarNumeric(ivOp)
+                ? `RoboCmp(${ivCent(ivVar)}, ${ivCmpVar ? ivCent(ivCmpVar) : `RoboCent("${this.escapeVBSString((step.value || '').trim())}", False)`}, "${ivOp}")`
+                : ivOp === 'neq' ? `${ivExpr} <> "${ivVal}"`
                 : ivOp === 'contains' ? `InStr(1, ${ivExpr}, "${ivVal}") > 0`
                 : ivOp === 'empty' ? `${ivExpr} = ""`
                 : ivOp === 'notempty' ? `${ivExpr} <> ""`
@@ -1680,6 +1963,52 @@
               vbs += `${indent}If ${ivCond} Then\n`;
             }
             condDepth++;
+          } else if (step.type === 'read_screen' || step.type === 'ocr_test') {
+            const rdLabel = (step.value || '').replace(/"/g, '""');
+            const rdWhere = step.readWhere === 'below' ? 'below' : 'right';
+            if (step.type === 'ocr_test') {
+              vbs += `${indent}' Teste de leitura: mostra o que o OCR encontrou ao lado de "${step.value}"\n`;
+              vbs += `${indent}ocrOutFile = clickFso.GetSpecialFolder(2) & "\\roborpa_teste_leitura.txt"\n`;
+              vbs += `${indent}If clickFso.FileExists(ocrExe) Then\n`;
+              vbs += `${indent}  WshShell.Run """" & ocrExe & """ dumpread ""${rdLabel}"" """ & ocrOutFile & """ ${rdWhere}", 0, True\n`;
+              vbs += `${indent}  WshShell.Run "notepad.exe """ & ocrOutFile & """", 1, False\n`;
+              vbs += `${indent}End If\n`;
+            } else {
+              const rdVar = (script.variables || []).find(v => v.id === step.varId);
+              vbs += `${indent}' ${(step.description || 'Ler da tela').replace(/[\r\n]/g, ' ')}: "${step.value}" -> ${rdVar ? rdVar.name : '(sem variável)'}\n`;
+              vbs += `${indent}rdOutFile = clickFso.GetSpecialFolder(2) & "\\ocr_rpa_read.txt"\n`;
+              vbs += `${indent}rdText = ""\n`;
+              vbs += `${indent}For rdTry = 1 To 4\n`;
+              vbs += `${indent}  If Not clickFso.FileExists(ocrExe) Then Exit For\n`;
+              vbs += `${indent}  WshShell.Run """" & ocrExe & """ read ""${rdLabel}"" """ & rdOutFile & """ ${rdWhere}", 0, True\n`;
+              vbs += `${indent}  rdText = ""\n`;
+              vbs += `${indent}  If clickFso.FileExists(rdOutFile) Then\n`;
+              vbs += `${indent}    Set ocrF2 = clickFso.OpenTextFile(rdOutFile, 1, False, -1)\n`;
+              vbs += `${indent}    If Not ocrF2.AtEndOfStream Then rdText = Trim(Replace(Replace(ocrF2.ReadAll(), vbCr, ""), vbLf, ""))\n`;
+              vbs += `${indent}    ocrF2.Close\n`;
+              vbs += `${indent}    clickFso.DeleteFile rdOutFile\n`;
+              vbs += `${indent}  End If\n`;
+              vbs += `${indent}  If Left(rdText, 6) = "ERROR:" Then Exit For\n`;
+              vbs += `${indent}  If Not IsNull(RoboCent(rdText, False)) Then Exit For\n`;
+              vbs += `${indent}  ${sleepCmd} 1500\n`;
+              vbs += `${indent}Next\n`;
+              if (debug) vbs += `${indent}dbgLog.WriteLine "   Lido da tela: [" & rdText & "]"\n`;
+              vbs += `${indent}If IsNull(RoboCent(rdText, False)) Then rdText = ""\n`;
+              if (rdVar) {
+                vbs += rdVar.type === 'money'
+                  ? `${indent}If rdText = "" Then ${rdVar.id} = "" Else ${rdVar.id} = CStr(RoboCent(rdText, False))\n`
+                  : `${indent}${rdVar.id} = rdText\n`;
+              } else {
+                vbs += `${indent}' (nenhuma variável escolhida para guardar o valor)\n`;
+              }
+            }
+          } else if (step.type === 'result') {
+            vbs += `${indent}roboResult = ${this.textToVbsExpr(step.value || '', script)} ' ${(step.description || 'Registrar resultado').replace(/[\r\n]/g, ' ')}\n`;
+            if (debug) vbs += `${indent}dbgLog.WriteLine "   Resultado: " & roboResult\n`;
+            if (step.skipNext) vbs += `${indent}Exit Do ' e pula para a próxima linha\n`;
+          } else if (step.type === 'next_row') {
+            if (debug) vbs += `${indent}dbgLog.WriteLine "   Pulando para a próxima linha"\n`;
+            vbs += `${indent}Exit Do ' ${(step.description || 'Pular para a próxima linha').replace(/[\r\n]/g, ' ')}\n`;
           } else if (step.type === 'else_block') {
             vbs += `${indent}Else ' ${step.description || 'Senão'}\n`;
             condDepth++;
@@ -1737,28 +2066,7 @@
             vbs += `${indent}End If\n`;
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           } else if (step.type === 'type') {
-            let text = step.value;
-
-            // Injetar variáveis dinamicamente no VBScript
-            let parts = text.split(/\{\{([^}]+)\}\}/);
-            let vbsParts = [];
-            for (let i = 0; i < parts.length; i++) {
-              if (i % 2 === 0) {
-                if (parts[i] !== '') {
-                  vbsParts.push('"' + this.escapeVBSText(parts[i]) + '"');
-                }
-              } else {
-                const varId = parts[i];
-                if ((script.variables || []).some(v => v.id === varId)) {
-                  vbsParts.push(varId);
-                } else {
-                  vbsParts.push('"' + this.escapeVBSText('{{' + varId + '}}') + '"');
-                }
-              }
-            }
-            if (vbsParts.length === 0) vbsParts.push('""');
-
-            vbs += `${indent}WshShell.SendKeys ${vbsParts.join(' & ')} ' ${step.description}\n`;
+            vbs += `${indent}WshShell.SendKeys ${this.textToVbsExpr(step.value, script, true)} ' ${step.description}\n`;
             vbs += `${indent}${sleepCmd} ${this.stepPause(step)}\n`;
           }
 
@@ -1768,6 +2076,11 @@
           }
         });
 
+        if (hasRowBlock) vbs += `${loopIndent}Loop While False\n`;
+        if (hasResult) {
+          const resRow = hasCsv ? 'csvLine' : hasLoop ? 'loopCount' : '1';
+          vbs += `${loopIndent}RoboGravaResultado ${resRow} & "${resDelim}" & Replace(roboResult, "${resDelim}", ",") & "${resDelim}" & Now\n`;
+        }
         if (hasCsv) {
           vbs += `Loop\n`;
           vbs += `csvFile.Close\n`;
@@ -1782,10 +2095,11 @@
           vbs += `WshShell.Run "notepad.exe """ & dbgPath & """", 1, False\n`;
         }
 
+        const endMsg = hasResult ? `"Robô finalizado com sucesso!" & vbCrLf & vbCrLf & "Resultado gravado em:" & vbCrLf & roboResPath` : `"Robô finalizado com sucesso!"`;
         if (this.unattendedMode) {
-          vbs += `\nWshShell.Popup "Robô finalizado com sucesso!", 3, "Cresol RPA", 64`;
+          vbs += `\nWshShell.Popup ${endMsg}, ${hasResult ? 10 : 3}, "Cresol RPA", 64`;
         } else {
-          vbs += `\nMsgBox "Robô finalizado com sucesso!", 64, "Aviso"`;
+          vbs += `\nMsgBox ${endMsg}, 64, "Aviso"`;
         }
 
         const blob = this.vbsBlob(vbs);
@@ -2707,7 +3021,9 @@
               if (s.type === 'combo') { step.ctrl = !!s.ctrl; step.alt = !!s.alt; step.shift = !!s.shift; }
               if (s.type === 'click') { step.clickX = s.clickX || '500'; step.clickY = s.clickY || '300'; step.clickType = s.clickType || 'single'; }
               if (s.type === 'click_text') { step.offsetX = s.offsetX || '200'; step.offsetY = s.offsetY || '0'; step.clickType = s.clickType || 'single'; }
-              if (s.type === 'if_var') { step.varId = s.varId || ''; step.operator = s.operator || 'eq'; }
+              if (s.type === 'if_var') { step.varId = s.varId || ''; step.operator = s.operator || 'eq'; step.cmpVarId = s.cmpVarId || ''; }
+              if (s.type === 'read_screen') { step.varId = s.varId || ''; step.readWhere = s.readWhere === 'below' ? 'below' : 'right'; }
+              if (s.type === 'result') { step.skipNext = !!s.skipNext; }
               if (s.type === 'scroll') { step.scrollDir = s.scrollDir === 'up' ? 'up' : 'down'; step.scrollX = s.scrollX || ''; step.scrollY = s.scrollY || ''; }
               return step;
             });
@@ -2762,6 +3078,9 @@
         if (step.type === 'scroll') return { icon: '↕️', title: 'Rolar tela', detail: `${step.scrollDir === 'up' ? 'Para cima' : 'Para baixo'}, ${parseInt(step.value) || 1} giro(s)${step.scrollX !== '' && step.scrollX != null ? ' em (' + step.scrollX + ', ' + step.scrollY + ')' : ''}${suffix}`, delay: this.stepPause(step) };
         if (step.type === 'if_text') return { icon: '🔍', title: 'Se texto na tela', detail: `Se "${step.value}" aparecer na tela${suffix}`, delay: 0 };
         if (step.type === 'if_var') return { icon: '📊', title: 'Se variável', detail: `${this.ifVarText(step, script).replace(/^Se /, '')}${suffix}`, delay: 0 };
+        if (step.type === 'read_screen') return { icon: '👁️', title: 'Ler da tela', detail: `Número ao lado de "${step.value || '...'}" → ${this.varName(step.varId, script)}${suffix}`, delay: 0 };
+        if (step.type === 'result') return { icon: '📝', title: 'Registrar resultado', detail: `"${this.resolveText(step.value, script)}"${step.skipNext ? ' e pula para a próxima linha' : ''}${suffix}`, delay: 0 };
+        if (step.type === 'next_row') return { icon: '⏭️', title: 'Próxima linha', detail: `Pula o resto dos passos desta linha${suffix}`, delay: 0 };
         if (step.type === 'else_block') return { icon: '↪️', title: 'Senão', detail: `Caso a condição NÃO seja atendida${suffix}`, delay: 0 };
         if (step.type === 'endif') return { icon: '🏁', title: 'Fim Se', detail: `Fecha o bloco condicional${suffix}`, delay: 0 };
         if (step.type === 'type') return { icon: '🔤', title: 'Digitar texto', detail: `"${this.resolveText(step.value, script)}"${suffix}`, delay: this.stepPause(step) };
@@ -3387,6 +3706,9 @@
                   <button onclick="app.addStep('if_var')" style="background:#eff6ff; border-color:#93c5fd;">📊 Se variável</button>
                   <button onclick="app.addStep('else_block')" style="background:#eff6ff; border-color:#93c5fd;">↪️ Senão</button>
                   <button onclick="app.addStep('endif')" style="background:#eff6ff; border-color:#93c5fd;">🏁 Fim Se</button>
+                  <button onclick="app.addStep('read_screen')" style="background:#f0fdf4; border-color:#86efac;">👁️ Ler da Tela</button>
+                  <button onclick="app.addStep('result')" style="background:#f0fdf4; border-color:#86efac;">📝 Registrar Resultado</button>
+                  <button onclick="app.addStep('next_row')" style="background:#fef2f2; border-color:#fca5a5;">⏭️ Próxima Linha</button>
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; padding:4px 12px 8px; align-items:center;">
                   <button class="btn-outline" onclick="app.downloadRecorder()" style="font-size:11px; padding:3px 8px; color:#7c3aed; border-color:#c4b5fd;">🎙️ Gravador</button>
