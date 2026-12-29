@@ -300,7 +300,7 @@
        ========================================= -->
   <script>
     window.app = {
-      VERSION: '2.15.0',
+      VERSION: '2.16.0',
       scripts: [],
       activeTab: 'runner',
       showStepToolbar: true,
@@ -587,8 +587,9 @@
       },
       updateCsvConfig(field, value) {
         if (!this.editingScript.csvConfig) this.editingScript.csvConfig = { enabled: true, filePath: '', delimiter: ';', hasHeaders: true };
-        if (field === 'hasHeaders') value = !!value;
+        if (field === 'hasHeaders' || field === 'resume') value = !!value;
         this.editingScript.csvConfig[field] = value;
+        if (field === 'resume') this.renderCreator();
       },
       toggleLoop() {
         const mode = this.getDataSourceMode();
@@ -921,7 +922,7 @@
           inputHtml = '<div class="inspector-section"><label>Resultado desta linha</label><input type="text" id="result-input-' + s.id + '" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: Efetivado"></div>' +
             (rrVars.length ? '<div style="display:flex; flex-wrap:wrap; gap:4px; margin:-4px 0 8px;">' + rrVars.map(v => '<button class="btn-outline" onclick="app.appendVarToStep(\'' + s.id + '\', \'' + v.id + '\')" style="font-size:10px; padding:2px 8px;">+ ' + v.name.replace(/</g, '&lt;') + '</button>').join('') + '</div>' : '') +
             '<div class="inspector-section"><label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" style="width:auto;"' + (s.skipNext ? ' checked' : '') + ' onchange="app.updateStep(\'' + s.id + '\', \'skipNext\', this.checked)"> E pular para a próxima linha</label></div>' +
-            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Anota o resultado da linha atual. Ao terminar cada linha, o robô grava uma cópia dela com as colunas <b>Resultado</b> e <b>Horário</b> em <b>&lt;planilha&gt;_resultado_AAAAMMDD_HHMM.csv</b>, na mesma pasta da planilha (a original não é alterada). Se dois "Registrar" rodarem na mesma linha, vale o último.</div>';
+            '<div style="font-size:12px; color:#6b7280; padding:6px; background:var(--surface-low); border-radius:6px;">Anota o resultado da linha atual. Ao terminar cada linha, o robô grava uma cópia dela com as colunas <b>Resultado</b> e <b>Horário</b> em <b>&lt;planilha&gt;_resultado_AAAAMMDD_HHMMSS.csv</b>, na mesma pasta da planilha (a original não é alterada). Se dois "Registrar" rodarem na mesma linha, vale o último.</div>';
         } else if (s.type === 'wait_text') {
           const wtOn = s.onTimeout || 'skip';
           inputHtml = '<div class="inspector-section"><label>Esperar até aparecer na tela</label><input type="text" value="' + (s.value || '').replace(/"/g, '&quot;') + '" onchange="app.updateStep(\'' + s.id + '\', \'value\', this.value)" placeholder="Ex: Saldo Total"></div>' +
@@ -1767,14 +1768,15 @@
         const hasCsv = script.csvConfig && script.csvConfig.enabled && script.csvConfig.filePath;
         const hasLoop = !hasCsv && script.loop && script.loop.enabled;
         // "Registrar Resultado" grava cada linha num CSV à parte; "Próxima Linha" sai do bloco da linha
-        const hasResult = script.steps.some(s => s.type === 'result');
+        const hasResume = !!(hasCsv && script.csvConfig.resume);
+        const hasResult = hasResume || script.steps.some(s => s.type === 'result');
         const hasRowBlock = hasResult || script.steps.some(s => s.type === 'next_row' || (s.type === 'wait_text' && (s.onTimeout || 'skip') === 'skip'));
         const resDelim = this.escapeVBSString((hasCsv && script.csvConfig.delimiter) || ';');
         const resultSetup = (baseFileExpr, headerExpr) => {
           let r = `' --- Arquivo de resultado (uma linha por registro processado) ---\n`;
           r += `Dim roboResult, roboResFso, roboResPath\n`;
           r += `Set roboResFso = CreateObject("Scripting.FileSystemObject")\n`;
-          r += `roboResPath = roboResFso.GetParentFolderName(${baseFileExpr}) & "\\" & roboResFso.GetBaseName(${baseFileExpr}) & "_resultado_" & Year(Now) & Right("0" & Month(Now), 2) & Right("0" & Day(Now), 2) & "_" & Right("0" & Hour(Now), 2) & Right("0" & Minute(Now), 2) & ".csv"\n`;
+          r += `roboResPath = roboResFso.GetParentFolderName(${baseFileExpr}) & "\\" & roboResFso.GetBaseName(${baseFileExpr}) & "_resultado_" & Year(Now) & Right("0" & Month(Now), 2) & Right("0" & Day(Now), 2) & "_" & Right("0" & Hour(Now), 2) & Right("0" & Minute(Now), 2) & Right("0" & Second(Now), 2) & ".csv"\n`;
           r += `RoboIniciaResultado ${headerExpr}\n`;
           return r;
         };
@@ -1822,12 +1824,71 @@
             vbs += `If Left(csvLine, 3) = Chr(239) & Chr(187) & Chr(191) Then csvLine = Mid(csvLine, 4)\n`;
             vbs += `csvHeaders = Split(csvLine, "${delim}")\n`;
           }
+          if (hasResume) {
+            const rtFilter = this.escapeVBSString((script.csvConfig.resumeFilter || '').trim());
+            vbs += `' --- Retomada: lê o resultado mais recente e marca as linhas já processadas ---\n`;
+            vbs += `Dim rtSkip\n`;
+            vbs += `Dim rtDict, rtBase, rtBest, rtBestDate, rtF, rtFile, rtLine, rtKey, rtP, rtRes, rtCount, rtKeep\n`;
+            vbs += `Set rtDict = CreateObject("Scripting.Dictionary")\n`;
+            vbs += `rtCount = 0\n`;
+            vbs += `rtKeep = ""\n`;
+            vbs += `rtBest = ""\n`;
+            vbs += `rtBase = LCase(csvFso.GetBaseName("${csvPath}") & "_resultado_")\n`;
+            vbs += `For Each rtF In csvFso.GetFolder(csvFso.GetParentFolderName("${csvPath}")).Files\n`;
+            vbs += `  If LCase(Left(rtF.Name, Len(rtBase))) = rtBase And LCase(Right(rtF.Name, 4)) = ".csv" Then\n`;
+            vbs += `    If rtBest = "" Then\n`;
+            vbs += `      rtBest = rtF.Path : rtBestDate = rtF.DateLastModified\n`;
+            vbs += `    ElseIf rtF.DateLastModified > rtBestDate Then\n`;
+            vbs += `      rtBest = rtF.Path : rtBestDate = rtF.DateLastModified\n`;
+            vbs += `    End If\n`;
+            vbs += `  End If\n`;
+            vbs += `Next\n`;
+            vbs += `If rtBest <> "" Then\n`;
+            vbs += `  Set rtFile = csvFso.OpenTextFile(rtBest, 1)\n`;
+            if (script.csvConfig.hasHeaders !== false) vbs += `  If Not rtFile.AtEndOfStream Then rtFile.ReadLine\n`;
+            vbs += `  Do While Not rtFile.AtEndOfStream\n`;
+            vbs += `    rtLine = rtFile.ReadLine\n`;
+            vbs += `    rtP = InStrRev(rtLine, "${delim}")\n`;
+            vbs += `    If rtP > 0 Then\n`;
+            vbs += `      rtKey = Left(rtLine, rtP - 1)\n`;
+            vbs += `      rtP = InStrRev(rtKey, "${delim}")\n`;
+            vbs += `      If rtP > 0 Then\n`;
+            vbs += `        rtRes = Mid(rtKey, rtP + 1)\n`;
+            vbs += `        rtKey = Left(rtKey, rtP - 1)\n`;
+            vbs += `        If "${rtFilter}" = "" Or InStr(1, rtRes, "${rtFilter}", 1) > 0 Then\n`;
+            vbs += `          If rtDict.Exists(rtKey) Then\n`;
+            vbs += `            rtDict(rtKey) = rtDict(rtKey) + 1\n`;
+            vbs += `          Else\n`;
+            vbs += `            rtDict.Add rtKey, 1\n`;
+            vbs += `          End If\n`;
+            vbs += `          If rtKeep <> "" Then rtKeep = rtKeep & vbCrLf\n`;
+            vbs += `          rtKeep = rtKeep & rtLine\n`;
+            vbs += `          rtCount = rtCount + 1\n`;
+            vbs += `        End If\n`;
+            vbs += `      End If\n`;
+            vbs += `    End If\n`;
+            vbs += `  Loop\n`;
+            vbs += `  rtFile.Close\n`;
+            vbs += `End If\n`;
+            vbs += `If rtCount > 0 Then WshShell.Popup "Retomando de onde parou: " & rtCount & " linha(s) já processada(s) serão puladas." & vbCrLf & vbCrLf & "Resultado anterior: " & rtBest, 5, "Cresol RPA", 64\n`;
+          }
           if (hasResult) vbs += resultSetup(`"${csvPath}"`, script.csvConfig.hasHeaders !== false ? `csvLine & "${delim}Resultado${delim}Horário"` : '""');
+          if (hasResume) vbs += `If rtKeep <> "" Then RoboGravaResultado rtKeep ' copia já no início as linhas feitas antes: o arquivo novo nunca fica incompleto\n`;
           vbs += `csvRow = 0\n`;
           vbs += `Do While Not csvFile.AtEndOfStream\n`;
           vbs += `  csvRow = csvRow + 1\n`;
           vbs += `  csvLine = csvFile.ReadLine\n`;
           vbs += `  csvCols = Split(csvLine, "${delim}")\n`;
+          if (hasResume) {
+            vbs += `  rtSkip = False\n`;
+            vbs += `  If rtDict.Exists(csvLine) Then\n`;
+            vbs += `    If rtDict(csvLine) > 0 Then\n`;
+            vbs += `      rtSkip = True ' já processada antes (resultado já copiado no início): pula\n`;
+            vbs += `      rtDict(csvLine) = rtDict(csvLine) - 1\n`;
+            vbs += `    End If\n`;
+            vbs += `  End If\n`;
+            vbs += `  If Not rtSkip Then\n`;
+          }
           // Map columns to variables by header name or index
           const scriptVarsForCsv = script.variables || [];
           if (script.csvConfig.hasHeaders !== false) {
@@ -2160,8 +2221,9 @@
         if (hasRowBlock) vbs += `${loopIndent}Loop While False\n`;
         if (hasResult) {
           const resRow = hasCsv ? 'csvLine' : hasLoop ? 'loopCount' : '1';
-          vbs += `${loopIndent}RoboGravaResultado ${resRow} & "${resDelim}" & Replace(roboResult, "${resDelim}", ",") & "${resDelim}" & Now\n`;
+          vbs += `${loopIndent}RoboGravaResultado ${resRow} & "${resDelim}" & Replace(roboResult, "${resDelim}", "${resDelim === ',' ? ' ' : ','}") & "${resDelim}" & Now\n`;
         }
+        if (hasResume) vbs += `  End If ' fim do "If Not rtSkip"\n`;
         if (hasCsv) {
           vbs += `Loop\n`;
           vbs += `csvFile.Close\n`;
@@ -3763,6 +3825,16 @@
                           <input type="checkbox" style="width:auto; margin:0;" ${csv.hasHeaders !== false ? 'checked' : ''} onchange="app.updateCsvConfig('hasHeaders', this.checked)"> Cabeçalho
                         </label>
                       </div>
+                    </div>
+                    <div style="border-top:1px dashed #93c5fd; padding-top:6px;">
+                      <label style="display:flex; align-items:flex-start; gap:6px; font-size:11px; font-weight:600; color:#1e40af; cursor:pointer;">
+                        <input type="checkbox" style="width:auto; margin:1px 0 0;" ${csv.resume ? 'checked' : ''} onchange="app.updateCsvConfig('resume', this.checked)"> 🔁 Retomar de onde parou
+                      </label>
+                      ${csv.resume ? `<div style="margin-top:4px;">
+                        <label style="font-size:10px; font-weight:600; color:#1e40af;">Pular só as linhas cujo resultado contenha (opcional)</label>
+                        <input type="text" placeholder="vazio = pula todas já registradas" value="${(csv.resumeFilter || '').replace(/"/g, '&quot;')}" onchange="app.updateCsvConfig('resumeFilter', this.value)" style="padding:5px 8px; font-size:12px; width:100%; margin-top:2px;">
+                      </div>
+                      <div style="font-size:10px; color:#3b82f6; line-height:1.4; margin-top:4px;">Ao iniciar, o robô abre o arquivo <b>_resultado_</b> mais recente da pasta da planilha, copia o que já foi feito para o arquivo novo e <b>pula essas linhas</b>. Ex.: preencha "Efetivado" para tentar de novo as linhas com falta de saldo ou erro.</div>` : ''}
                     </div>
                     <div style="font-size:10px; color:#3b82f6; line-height:1.4;">
                       💡 O cabeçalho do CSV deve ter os mesmos nomes das variáveis acima. Cada linha do CSV executa todos os passos uma vez.
